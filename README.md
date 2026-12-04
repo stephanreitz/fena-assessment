@@ -1,0 +1,49 @@
+# Fena Assessment — Orders Module
+
+Orders module for an existing e-commerce project: order creation with VAT and
+coupons, payment simulation with automatic expiry, confirmation emails with
+retries, full refunds and order management.
+
+**Stack:** Node.js + TypeScript, React. Remaining choices are recorded in
+[docs/decisions.md](docs/decisions.md).
+
+> Status: in development. Architecture and test notes are added as the sprints
+> are delivered.
+
+## Setup
+
+Requirements: Node.js 22 (see `.nvmrc`) and Docker (only for the PostgreSQL database).
+
+```bash
+docker compose up -d   # PostgreSQL 17 on port 5433
+npm install
+npm run dev            # migrations + initial data (only if empty), then web, API and worker
+```
+
+Open http://localhost:5173. The API listens on port 3001 (the web app proxies `/api` to it).
+
+| Command                              | What it does                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------------- |
+| `npm test`                           | API tests (they create and use a separate `orders_test` database) and web tests |
+| `npm run typecheck` / `npm run lint` | TypeScript and ESLint checks                                                    |
+| `npm run db:reset`                   | Recreates the development database and reloads the initial data                 |
+
+No `.env` file is needed. Optional variables: `DATABASE_URL` (default: the Docker database),
+`API_PORT` (default 3001), `DB_PORT` (host port of the Docker database, default 5433).
+
+_Setup is verified from a clean clone in Sprint 7._
+
+## Assessment deliverables
+
+| §   | Deliverable                         | Where                                       |
+| --- | ----------------------------------- | ------------------------------------------- |
+| 8.1 | Source code                         | this repository                             |
+| 8.2 | Setup instructions                  | [Setup](#setup)                             |
+| 8.3 | Architecture diagram                | `docs/architecture.md` (S1 draft, S7 final) |
+| 8.4 | Decisions, assumptions, limitations | [docs/decisions.md](docs/decisions.md)      |
+| 8.5 | Automated tests and approach        | README, "Testing" section (S6)              |
+| 8.6 | Production readiness                | `docs/architecture.md` (S7)                 |
+| 8.7 | AI-assisted development             | [docs/ai-usage.md](docs/ai-usage.md)        |
+
+Every requirement of the assessment is traced to its decision and delivery
+status in [docs/requirements.md](docs/requirements.md).
