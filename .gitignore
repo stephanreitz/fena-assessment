@@ -1,0 +1,18 @@
+# Private planning notes
+docs/ignore/
+
+# Node
+node_modules/
+dist/
+build/
+coverage/
+*.log
+
+# Environment
+.env
+apps/api/src/generated/
+.env.local
+
+# OS / editor
+.DS_Store
+.idea/

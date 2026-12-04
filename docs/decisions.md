@@ -1,0 +1,376 @@
+# Decisions and Assumptions
+
+Single log of every business assumption (`A-xx`) and technical decision (`D-xx`).
+An entry is written **when it is decided**, never before, and always with its
+reason. The questions still open live in the sprint plan.
+
+> Publication of this file is still undecided (see D-01). It is written in
+> English so it can be shared as-is.
+
+**Status:** `Open` (to discuss) · `Proposed` (suggested, not confirmed) ·
+`Decided` · `Superseded`.
+
+## Entry template
+
+```md
+### X-00 — Title
+
+- **Status:** Decided (YYYY-MM-DD)
+- **Context:** what forces a decision; which requirement (`requirements.md` ID).
+- **Options:** the realistic alternatives.
+- **Decision:** what we do.
+- **Why:** the reasons that made it win.
+- **Trade-offs / limitations:** what we accept; what would change our mind.
+```
+
+## Index
+
+### Business assumptions
+
+| ID   | Topic                                                              | Sprint  | Status                             |
+| ---- | ------------------------------------------------------------------ | ------- | ---------------------------------- |
+| A-01 | Who uses the UI; identification by email without authentication    | S1      | Decided                            |
+| A-02 | Browsing the catalogue before the customer (and currency) is known | S1      | Decided                            |
+| A-03 | Source of delivery country, currency and VAT (customer record)     | S1      | Decided                            |
+| A-04 | VAT rates for GB and IE                                            | S2      | Open                               |
+| A-05 | Product without a price in the customer's currency                 | S1      | Decided                            |
+| A-06 | Stock: when reserved/released; selling out of stock                | S2      | Open                               |
+| A-07 | Coupon eligibility rules                                           | S2      | Open                               |
+| A-08 | Discount calculation, order of discount and VAT, rounding          | S2      | Open                               |
+| A-09 | Quantities, line items, duplicates, limits                         | S2      | Open                               |
+| A-10 | Order and payment statuses (state machines)                        | S2      | Open                               |
+| A-11 | Failed payment attempt: retry, history                             | S3      | Open                               |
+| A-12 | Expiration: effects and boundaries                                 | S3      | Open                               |
+| A-13 | `completedOrdersCount` / `abandonedOrdersCount` semantics          | S3      | Open                               |
+| A-14 | Confirmation email: content and rules                              | S4      | Open                               |
+| A-15 | Email retry policy and permanent failure                           | S4      | Open                               |
+| A-16 | Refund eligibility and effects                                     | S4      | Open                               |
+| A-17 | Order list: pagination and filters (scope settled by A-01)         | S5      | Open                               |
+| A-18 | Order review: preview vs detail; price snapshot                    | S2      | Decided (see A-02 flow, steps 5–6) |
+| A-19 | Extending the provided data structures; what Orders may write      | S1      | Decided                            |
+| A-20 | Initial data (not provided in the PDF)                             | S1      | Decided                            |
+| A-21 | Explicit out-of-scope list and known limitations                   | S0 → S7 | Open                               |
+| A-22 | UI and email language; currency formatting                         | S1      | Decided                            |
+
+### Technical decisions
+
+| ID    | Topic                                                                                         | Sprint  | Status                       |
+| ----- | --------------------------------------------------------------------------------------------- | ------- | ---------------------------- |
+| D-01  | Documentation set and what is shared                                                          | S0      | Decided                      |
+| D-02  | Git workflow and TDD scope                                                                    | S0      | Decided                      |
+| D-03  | Language policy                                                                               | S0      | Decided                      |
+| D-04  | Plan as vertical slices; "no over-engineering" as tie-breaker                                 | S0      | Decided                      |
+| D-05  | Repository layout and package manager                                                         | S1      | Decided                      |
+| D-06  | Backend framework and validation                                                              | S1      | Decided                      |
+| D-07a | Database engine                                                                               | S1      | Decided                      |
+| D-07b | Data access and migrations                                                                    | S1      | Decided                      |
+| D-08  | Process topology: API vs worker(s)                                                            | S1      | Decided                      |
+| D-09  | Asynchronous mechanism (queue)                                                                | S1      | Decided                      |
+| D-10  | Expiration mechanism and multi-instance safety                                                | S3      | Open                         |
+| D-11  | Email delivery: outbox, retries, simulated provider                                           | S4      | Open                         |
+| D-12  | Payment simulation design                                                                     | S3      | Open                         |
+| D-13  | Refund processing simulation                                                                  | S4      | Open                         |
+| D-14  | Concurrency and consistency (stock, status transitions)                                       | S2      | Open                         |
+| D-15  | Money and VAT implementation                                                                  | S2      | Open                         |
+| D-16  | API conventions (identity, money, errors, idempotency); endpoints are designed in each sprint | S1      | Decided                      |
+| D-17  | Frontend stack and responsive approach                                                        | S1      | Decided                      |
+| D-18  | Keeping statuses fresh in the UI                                                              | S3 → S5 | Open                         |
+| D-19  | Test strategy and priority scenarios                                                          | S1 → S6 | Decided (v1, refined in S6)  |
+| D-20  | Tooling and CI                                                                                | S1      | Decided                      |
+| D-21  | Local run experience and seed command                                                         | S1      | Decided                      |
+| D-22  | Minimum observability                                                                         | S5      | Open                         |
+| D-23  | Target production architecture and diagram format                                             | S1 → S7 | Decided (draft; final in S7) |
+| D-24  | Production readiness list                                                                     | S7      | Open                         |
+| D-25  | How AI usage is recorded and reviewed                                                         | S1      | Decided                      |
+
+## Decided
+
+### D-01 — Documentation set and what is shared
+
+- **Status:** Decided (2026-12-03)
+- **Context:** the assessment asks for practical, concise documentation (DL-09), but the work also needs private organisation.
+- **Options:** reuse the full LegalByte doc set; a minimal set; a minimal set plus private planning files.
+- **Decision:**
+  - Shareable: `README.md`, `docs/requirements.md`, `docs/decisions.md` (publication to be confirmed in S7), `docs/ai-usage.md`, `docs/architecture.md` (created in S1).
+  - Private, git-ignored: `docs/ignore/fases-e-sprints.md` (phases, sprints, discussion points) and `docs/ignore/todo.md` (inbox).
+  - Not carried over from LegalByte: vision, user-flows, domain, backlog, ADR-per-file, conventions, commands. Their useful content is folded into `requirements.md`, `decisions.md`, `AGENTS.md` and a `domain` section created only when the order state machines are decided (S2).
+- **Why:** evaluators read little and value clarity; a requirements matrix plus one decision log shows organisation and traceability with the fewest files.
+- **Delivery rule:** the assessment asks for concise documentation ("a clear architecture diagram and a brief explanation of your decisions are sufficient"). Before delivery (S7) the shareable set is condensed to a short README (setup, architecture diagram with a brief explanation, key decisions and assumptions, limitations, testing approach, production readiness, AI usage) plus at most the architecture page. The full logs here stay as working material unless trimmed.
+- **Trade-offs / limitations:** one decision log instead of one ADR per file is less granular, but each entry is short and has a stable ID. If `decisions.md` stays private, its content is distilled into the README before delivery.
+
+### D-02 — Git workflow and TDD scope
+
+- **Status:** Decided (2026-12-03)
+- **Context:** the deadline is 2026-12-11; the LegalByte workflow (full Red/Green everywhere) is too heavy, yet visible discipline is part of the evaluation.
+- **Options:** full Red/Green everywhere; light; none.
+- **Decision:** one branch per sprint, delivered by Pull Request to `main` (merge commit, no squash). Red/Green TDD commits only for critical business rules (pricing, VAT, coupons, state transitions, expiry). Other code gets tests written alongside.
+- **Why:** keeps history readable and the critical rules provably test-first, without paying the cost on glue code.
+- **Trade-offs / limitations:** less strict than LegalByte; the "critical" boundary is a judgement call, listed in the sprint plan.
+
+### D-03 — Language policy
+
+- **Status:** Decided (2026-12-03)
+- **Context:** the company and evaluators are English-speaking; private working notes are in Portuguese.
+- **Decision:** code, commits, shareable docs and `decisions.md` in English; private docs (`docs/ignore/`) in Portuguese. UI language is a separate business decision (A-22).
+- **Why:** deliverables must be directly readable by the evaluators; private notes stay in the language that is fastest to think in.
+- **Trade-offs / limitations:** none relevant.
+
+### D-04 — Plan as vertical slices; "no over-engineering" as tie-breaker
+
+- **Status:** Decided (2026-12-03)
+- **Context:** the assessment evaluates how a feature is carried from requirements to production readiness, penalises complexity without justification, and has a fixed deadline (work days: Dec 4, 6, 7, 8, 9, 10; Dec 11 is contingency and submission only).
+- **Options:** layer by layer (all backend, then all frontend); hybrid (backend slices first, whole UI at the end); vertical slices (each sprint delivers API + UI + tests for one business capability).
+- **Decision:** vertical slices: catalogue → order creation → payment and expiry → email and refunds → order management → quality → delivery docs. When two options are valid, choose the simpler one and record what would make us revisit it.
+- **Why:** each sprint ends with something demonstrable, integration risk appears early, and scope can be cut by slice if time runs out.
+- **Trade-offs / limitations:** the UI grows incrementally, so cross-cutting UX consistency needs an explicit pass (S5), and flows that depend on later decisions must be decided before building their slice.
+
+### A-01 — Who uses the system; email as the stand-in for the authenticated customer
+
+- **Status:** Decided (2026-12-04)
+- **Context:** the assessment is about the Orders module of an existing project; authentication and access management are out of scope (B-04), yet the customer must provide an email when creating an order (O-02, O-03) and orders must be listable (M-01). §7.1, §7.2 and §7.4 speak of "Customers"; §7.5 is impersonal.
+- **Options:** (a) a staff/back-office view of all orders; (b) the customer sees their own orders, identified by email; (c) browser-remembered order ids. A staff role was rejected: the assessment never mentions one and does not allow conflicting with its definitions.
+- **Decision:** the system is customer-facing. We assume the existing project already provides authentication and access control, which in production guarantee that a customer only reaches their own data; that is not this module's responsibility. Locally, the **email stands in for the authenticated customer**: the customer is identified by email (A-03) and the identification is kept in the browser. "My orders" lists the orders of the identified customer, with details, statuses and available actions. No staff view and no browser-stored order list.
+- **Why:** it follows the assessment's wording (customers act on orders; the email is the only identity mechanism it defines), keeps the module's scope to Orders, and avoids features that exist only to work around the missing login.
+- **Trade-offs / limitations:** the email identifies but does not prove ownership, so anyone who knows a customer's email can see and act on that customer's orders, and the email lookup reveals whether an email is a customer. In production the customer id would come from the authenticated session, this lookup would not exist, and listings would be restricted to the owner. Documented as a known limitation and in production readiness.
+
+### A-03 — Source of delivery country, currency and VAT
+
+- **Status:** Decided (2026-12-03)
+- **Context:** there is no login or address entry (B-04), yet the order needs a currency (prices are per currency, B-08) and a delivery country (VAT, O-06). The data model has a single country, `Customer.deliveryCountry`, and a single currency, `Customer.orderCurrency`.
+- **Options:** (a) take both from the existing customer record found by email; (b) let the customer choose the delivery country at checkout.
+- **Decision:** (a). The customer is looked up by email (customers already exist; only their registration is out of scope). The order's delivery country is `deliveryCountry`, its currency is `orderCurrency`, and the VAT rate comes from the delivery country. No address is collected. Both fields are taken from the record independently; no combination (such as GB with EUR) is treated as an error.
+- **Why:** it uses exactly the data the assessment provides ("existing data structures reflect existing business rules", B-03), needs no extra input, and keeps VAT and currency consistent with the customer's record.
+- **Trade-offs / limitations:**
+  - The email identifies the customer but does not prove ownership: there is no password or session, so anyone knowing an email can place an order for that customer.
+  - A customer cannot ship to a different country than the one on record.
+  - VAT is decided by country only, as the assessment states (all products at the standard rate); actual rates are set in S2 (A-04).
+- Settles the identification part of **A-01**; who may see the orders list remains open there.
+
+### D-05 — Repository layout and package manager
+
+- **Status:** Decided (2026-12-04)
+- **Context:** the assessment needs a Node/TypeScript backend, a React frontend and a background worker; it accepts "a repository or repositories" (DL-01) and requires clear local setup (DL-02).
+- **Options:** two repositories; one repository with a single package; one repository with npm workspaces; heavier monorepo tooling (Nx, Turborepo); pnpm instead of npm.
+- **Decision:** one repository using **npm workspaces** with two applications: `apps/api` (HTTP API and worker as different entry points of the same code, see D-08) and `apps/web` (React). No shared package at the start; `packages/shared` is created only when real duplication appears (for example API types used on both sides). npm is the package manager; the Node version is pinned in `.nvmrc` and in `engines`.
+- **Why:** a single clone and a single `npm install` give the evaluator the shortest path to run everything; npm ships with Node, so nothing extra is needed; workspaces keep backend and frontend separate without extra tooling.
+- **Trade-offs / limitations:** npm is slower and less strict than pnpm; without a shared package, a type used on both sides may be briefly duplicated. Monorepo tools are unnecessary at this size.
+
+### D-06 — Backend framework and validation
+
+- **Status:** Decided (2026-12-04)
+- **Context:** the API must be a Node/TypeScript service; input validation (email, quantities, coupon) is critical; structured logs help observability (D-22); the solution must stay simple and easy to explain (I-09).
+- **Options:** Express, Fastify, NestJS, Hono; validation with zod.
+- **Decision:** **Fastify** with **zod** for validation and types.
+- **Why:** Fastify is as simple to start with as Express but has better TypeScript support, built-in request validation and structured logging (pino), and organises code in plugins; zod validates input and derives the TypeScript types from one schema. NestJS adds ceremony (dependency injection, decorators) that this scope does not justify; Express would leave typing, validation and logging to us.
+- **Trade-offs / limitations:** Express has a larger ecosystem and more evaluators know it; Fastify's plugin model is one more concept to learn. If the team standard were NestJS, structure would differ.
+
+### D-07a — Database engine: PostgreSQL via Docker Compose
+
+- **Status:** Decided (2026-12-04)
+- **Context:** the assessment requires multiple instances, simultaneous customers, restarts and work independent of API requests (I-01, I-03, I-04, I-05); stock updates must be atomic and several workers must not process the same task. The solution must run locally with as few manual steps as possible for the evaluator.
+- **Options:** PostgreSQL in Docker Compose; PostgreSQL installed on the machine; embedded PostgreSQL through npm; SQLite.
+- **Decision:** **PostgreSQL**, started with **Docker Compose** (a recent stable version pinned in `docker-compose.yml`). The connection comes from the `DATABASE_URL` environment variable, so anyone without Docker can point to any PostgreSQL. Docker is used **only for the database**; the API, worker and web app run on the host with Node (no Dockerfile for the app). The host port is configurable to avoid clashing with a local PostgreSQL.
+- **Why:** PostgreSQL provides real transactions, row locking and `SKIP LOCKED`, which the atomic stock update and safe multi-instance task processing need, and it is what would run in production. Docker Compose gives the evaluator a single command to get the same database, with nothing to install or configure by hand. SQLite lacks row locking and multi-instance support; a locally installed PostgreSQL needs several manual steps; embedded PostgreSQL has the fewest steps but is an unusual dependency that may fail on some systems.
+- **Trade-offs / limitations:** the evaluator needs Docker (or their own PostgreSQL via `DATABASE_URL`); the first run downloads the image; Docker uses disk and memory. Containerising the application itself is left to production readiness.
+
+### D-07b — Data access and migrations: Prisma
+
+- **Status:** Decided (2026-12-04)
+- **Context:** the code must read and write PostgreSQL with checked types; the tables must be created reproducibly with one command; some rules depend on precise atomic statements (conditional stock decrement, conditional status transitions, no double processing).
+- **Options:** Drizzle, Prisma, Kysely, plain `pg` with SQL.
+- **Decision:** **Prisma** for the schema, the typed client, migrations and the seed. Atomic and conditional writes use `updateMany` with a condition and the affected-row count; the few statements Prisma cannot express (for example locking with `SKIP LOCKED`, if needed) use `$queryRaw`. Migrations are committed; one command (`db:setup`, see D-21) applies them and loads the seed. The Prisma version is pinned when the project is created: **7.10.1** (stable), with `@prisma/adapter-pg`, which Prisma 7 requires to talk to PostgreSQL; the database URL lives in `prisma.config.ts`. The CLI and the client must stay on the same version (an unpinned install pulled an 8.0 release candidate that broke `npm install`).
+- **Why:** it is the most widely known option, so the evaluator can read the data model quickly; the schema file is a readable description of the data; it ships migrations and a seed convention; its conditional `updateMany` already covers the atomic stock and status updates. It is also the closest to the Django ORM that the author already knows, which speeds delivery.
+- **Trade-offs / limitations:** heavier than Drizzle, with a client generation step; a few statements need raw SQL; the schema uses Prisma's own language instead of TypeScript.
+
+### D-08 — Process topology: API and worker
+
+- **Status:** Decided (2026-12-04)
+- **Context:** §5 requires parts of the system with different responsibilities, operations independent of API requests (expiry, email, possibly refunds), several instances, and tolerance to restarts (I-01, I-02, I-03, I-05).
+- **Options:** (a) a single process with in-process timers; (b) two processes from the same code, an API and a worker; (c) one worker per kind of task.
+- **Decision:** (b). `apps/api` has two entry points: `server` (the Fastify HTTP API) and `worker` (all background work: payment expiry, email dispatch and, if asynchronous, refund processing). They share the PostgreSQL database and never call each other directly. Each can run in several instances. Locally one command starts the API, the worker and the web app together with separate, labelled logs (D-21).
+- **Why:** it is the simplest split that meets §5. With a single process, expiry would depend on the API being up, every API instance would run the same timers and compete for the same work, and a restart would interrupt it. One worker per task adds processes without a current need.
+- **Trade-offs / limitations:** one more process to run and explain; all background tasks scale together. A split by task type can be done later through configuration if the load justifies it.
+
+### D-09 — Asynchronous mechanism: PostgreSQL tables, no queue library
+
+- **Status:** Decided (2026-12-04)
+- **Context:** work must continue independently of API requests and survive restarts (I-03, I-05): payment expiry after 10 minutes, confirmation emails with retries, and possibly refunds. The assessment lets queues, scheduled jobs and workers be implemented locally or simulated, and asks to identify them and their responsibilities (I-07, I-08).
+- **Options:** (a) tables in PostgreSQL processed by the worker, without a library; (b) a PostgreSQL-based queue library such as `pg-boss`; (c) Redis with BullMQ; (d) an in-memory queue. (c) was rejected as over-engineering (an extra service), and (d) because everything is lost on restart.
+- **Decision:** (a).
+  - **Scheduled job:** the worker runs named jobs on their own interval, for example `expireUnpaidOrders` (finds pending orders past their deadline and expires each with a conditional update, so only one instance succeeds) and `dispatchPendingEmails`.
+  - **Queue:** an outbox table. The message ("send the confirmation of order X") is written in the same transaction that confirms the payment; each row carries its status, attempts and next attempt time. Workers claim rows with `FOR UPDATE SKIP LOCKED`, retry with growing delays, and rows left locked by a crashed worker become claimable again after a timeout.
+  - **Background worker:** the `worker` process from D-08.
+  - Refund processing (D-13) reuses the same mechanism if it is asynchronous.
+- **Why:** no new infrastructure or dependency, which keeps the evaluator's setup to a minimum; restart-safe and safe with several instances; the outbox guarantees a notification exists exactly when the payment is confirmed, without delaying it. It makes the pattern explicit and easy to explain, and the components named in the assessment (scheduled job, queue, worker) are all present.
+- **Trade-offs / limitations:** we write the polling loop and the retry delays ourselves instead of using a tested library; polling adds a small delay and database load; throughput is limited compared to a broker. In production the outbox stays the source of truth and a relay publishes to a managed queue (for example SQS) with a dead-letter queue, a managed scheduler replaces the interval, and the worker becomes a separately scaled service.
+
+### D-16 — API conventions
+
+- **Status:** Decided (2026-12-04)
+- **Context:** the API must be consistent and simple to consume; identity is the email standing in for the authenticated customer (A-01); money is in minor units (A-22); order creation must tolerate repeated requests (A-02).
+- **Options considered:** query parameter or body for the email versus a header; one error format versus ad-hoc errors; idempotency keys on every write versus only where state rules do not already prevent repetition; generated interactive API docs.
+- **Decision:** the endpoints themselves are designed in each sprint with their feature; these conventions apply to all of them.
+  1. REST with JSON; ids are UUIDs; timestamps are ISO 8601 in UTC.
+  2. The customer is identified by the `X-Customer-Email` header. One server hook turns it into `request.customer`; in production only that hook would be replaced by a session or token.
+  3. Money is always integers in minor units, with names ending in `Minor` (like the provided `gbpMinor`) and the currency code alongside.
+  4. Errors share one format, `{ error: { code, message, details } }`, with a stable `code` (for example `COUPON_EXPIRED`) so the frontend chooses the text. Status codes: 400 invalid input (zod), 404 not found, 409 conflict with the current state (insufficient stock, order not payable, already refunded), 422 business rule rejected (no customer for the email, ineligible coupon, product without a price in the currency).
+  5. Order creation requires an `Idempotency-Key` header and a repeated request returns the same order; payment and refund need no key because conditional state transitions already prevent repetition.
+  6. An order response includes `availableActions` for its current state.
+  7. No generated interactive API documentation (OpenAPI/Swagger); the README lists the endpoints briefly.
+- **Why:** one place for identity makes the missing authentication explicit and replaceable; one error shape and stable codes keep the frontend simple and decouple text from logic; idempotency is applied only where repetition is a real risk.
+- **Trade-offs / limitations:** without interactive docs the evaluator reads the README to explore the API; the email header is trivially forgeable (A-01 limitation).
+
+### D-17 — Frontend stack and responsive approach
+
+- **Status:** Decided (2026-12-04)
+- **Context:** the frontend must be React; the assessment prioritises functionality, usability and a consistent experience across devices and screen sizes, not visual design (G-04); the deadline is short.
+- **Options for styling:** plain CSS written by us (mobile-first); Tailwind CSS; a component library such as Mantine.
+- **Decision:**
+  1. **Vite + React + TypeScript** (strict).
+  2. **React Router** for the pages: catalogue, cart, identification and review, order page, "My orders".
+  3. **TanStack Query** for server data (loading and error states, refetching, cache); it also supports refreshing the order status (D-18).
+  4. The cart is React state persisted in `localStorage` (A-02); no state-management library.
+  5. The Vite dev proxy forwards `/api` to the API, so no CORS setup is needed locally.
+  6. **Tailwind CSS**, mobile-first, for styling and responsiveness.
+- **Why:** this is the standard lightweight React setup. Tailwind is widely known, so the evaluator can read it easily, and it gives a ready scale of spacing, typography and colours plus responsive prefixes, which delivers consistency across screen sizes quickly and makes the responsive behaviour visible in the markup. TanStack Query removes a lot of repeated loading/error code. A component library would add weight and concepts that the scope does not need.
+- **Trade-offs / limitations:** Tailwind makes the markup more verbose and requires knowing its classes; repeated class lists are extracted into components when they appear. Items 1–5 were explicitly confirmed on 2026-12-04.
+
+### D-19 — Test strategy (version 1)
+
+- **Status:** Decided (2026-12-04); refined in S6.
+- **Context:** §8.5 evaluates the choice of scenarios and the approach, not coverage. The riskiest behaviours are money, stock concurrency, payment versus expiry, background processing and email failures.
+- **Options:** a single level (for example only API tests); the usual pyramid with a real database; mocking the database.
+- **Decision:** **Vitest** for the API, worker and frontend, with these levels:
+  - **Unit** (no database): pure rules (pricing, discount, VAT, rounding, coupon eligibility, state transitions); developed Red/Green (D-02).
+  - **Integration with real PostgreSQL:** order creation in a transaction, atomic stock with simultaneous purchases, payment racing with expiry, two workers not claiming the same task. Uses the Docker Compose PostgreSQL with a test database recreated on each run.
+  - **API:** endpoint contracts, validation, error format and identity header through Fastify's `inject()` (no network).
+  - **Worker jobs:** job functions called directly with a controllable clock and a fake email provider that can fail.
+  - **Frontend:** a few React Testing Library tests of the critical flow (currency-change alert, blocking of unavailable items).
+  - The code receives an injectable `now()` so expiry tests do not wait 10 minutes. Only the true external boundary (the email provider) is replaced; the database and our own functions are never mocked. Browser end-to-end tests are out unless time remains.
+  - Scenarios by priority: (1) money (line, category discount, GB and IE VAT, rounding); (2) coupon rules (valid, expired, another customer's, wrong category); (3) stock (two simultaneous purchases of the last item, selling without stock allowed); (4) payment racing with expiry, only one wins; (5) expiry releases stock and updates counters once, even with two workers; (6) email failure does not affect payment, retry delivers later without duplicates; (7) refund only for paid orders and only once; (8) validations (no customer for the email, product without a price in the currency, currency change at checkout).
+  - Not tested, and stated in the README: visual appearance, formal accessibility, load.
+- **Why:** each level covers the risk it is best at: pure rules are cheap to test exhaustively, while concurrency and transactions only prove themselves against a real database; mocking the database would hide exactly the failures that matter.
+- **Trade-offs / limitations:** integration tests need the Compose database running; they are slower than unit tests; no end-to-end browser coverage.
+
+### D-20 — Tooling and CI
+
+- **Status:** Decided (2026-12-04)
+- **Context:** the assessment does not ask for CI or linting, but values a reliable and maintainable solution (G-07); the effort must stay small (I-09), and CI is second in the cut list.
+- **Options:** ESLint with Prettier; Biome (one tool); no lint; CI or no CI; git hooks.
+- **Decision:**
+  1. TypeScript in `strict` mode in the API and the frontend.
+  2. **ESLint** (with `typescript-eslint` and the React hooks rules) and **Prettier**.
+  3. A minimal **GitHub Actions** workflow on push and Pull Request: type check, lint and tests, with PostgreSQL as a service. Created at the end of S1, once the basic project runs; first thing to cut if time is short.
+  4. No git hooks.
+  5. Commit messages follow `feat:`, `test:`, `fix:` (D-02).
+- **Why:** strict types catch errors for free; ESLint with Prettier is the most widely known pair, so the evaluator reads the setup immediately and style is never discussed; a small CI shows the tests pass in a clean environment. Hooks would be one more tool without a real need.
+- **Trade-offs / limitations:** two tools and their config files instead of Biome's one; CI needs a few minutes to set up and debug.
+
+### D-21 — Local run experience and seed
+
+- **Status:** Decided (2026-12-04)
+- **Context:** the application must run locally (G-01) and the setup instructions must be clear (DL-02); the evaluator's manual steps must be minimal.
+- **Options:** a longer explicit sequence (copy `.env`, start the database, migrate, seed, start each process); a single command that does everything including Docker; three commands with automatic migrations and seed.
+- **Decision:** from a clean clone, three commands: `docker compose up -d`, `npm install`, `npm run dev`.
+  1. `npm run dev` applies the migrations and loads the seed before starting the web app, API and worker with labelled logs. The seed inserts only if the database is empty, so it never resets stock or erases orders on restart.
+  2. No `.env` is required: defaults match the Docker Compose database; `.env.example` documents what can be changed.
+  3. Ports: web 5173 (Vite default), API 3001, PostgreSQL on host port 5433 to avoid clashing with a local PostgreSQL on 5432.
+  4. Node 22 LTS, pinned in `.nvmrc` and `engines`.
+  5. `npm run db:reset` drops the database, recreates the tables and reloads the seed, to repeat a demonstration from a clean state.
+  6. Demonstration settings: `ORDER_EXPIRY_MINUTES` (default 10) lets the evaluator watch an expiry in about a minute; the simulated email failure will be configurable too (S4).
+  7. `npm test` runs all tests, with the Compose database running.
+  8. The README opens with the three commands and a short list of scenarios to try.
+- **Why:** the fewest manual steps; each hidden step is safe to repeat (migrations and seed are idempotent), and nothing needs configuring for the default case.
+- **Trade-offs / limitations:** `npm run dev` does more than its name suggests (migrations and seed), documented in the README; Docker is still required for the database unless `DATABASE_URL` points to another PostgreSQL.
+
+### D-23 — Target production architecture and diagram format
+
+- **Status:** Decided (2026-12-04); the diagram is a draft, finalised in S7.
+- **Context:** §5 and §8.3 ask for a high-level diagram of the production architecture (components, infrastructure, responsibilities, data flows) and for an explanation of what is implemented, simulated or still to be introduced.
+- **Options for format:** Mermaid in a Markdown file; a drawing made in draw.io or Excalidraw and exported as an image.
+- **Decision:** the production architecture and the status of each component are in [architecture.md](architecture.md): SPA on a CDN, load balancer, stateless API instances, worker instances, PostgreSQL, outbox, managed queue with dead-letter queue, scheduler, payment provider, email provider, authentication service, and observability. Implemented: SPA, API, worker, PostgreSQL in Docker, outbox, structured logs. Simulated: queue, scheduler, payment provider, email provider, authentication. To introduce: CDN, load balancer, managed database, observability stack. The diagram is written in **Mermaid**.
+- **Why:** Mermaid is text, so it is versioned, easy to edit and renders on GitHub without tools; the status colouring makes the implemented/simulated/to-introduce split visible at a glance. A drawn image would look better but is manual and hard to keep aligned with the code.
+- **Trade-offs / limitations:** limited control over layout; the diagram stays high level on purpose (no classes or tables).
+
+### D-25 — How AI usage is recorded and reviewed
+
+- **Status:** Decided (2026-12-04)
+- **Context:** §4 and §8.7 ask for a brief description of how AI supported the work, representative examples, coverage of five areas (requirements and planning, research, implementation, review and validation, finding and fixing issues), no sensitive data, and no need for the full history. The evaluation is about how AI is used while keeping ownership.
+- **Options:** a full transcript; no log until the end; a running curated log.
+- **Decision:** a running, curated log in `docs/ai-usage.md`, condensed into a short README section at delivery (D-01).
+  1. Each entry has a type: **correction**, **question/research**, **decision** or **generation**, plus the stage, what happened and what was verified or changed.
+  2. Corrections **and the questions I ask to understand and research a topic** are highlighted, not only the output the AI produced.
+  3. At the end of each sprint the assistant proposes one or two notable interactions and I approve them; goal: at least one example of each of the five areas by S6.
+  4. Validation of AI output: business rules test-first (Red/Green), every diff read, the AI also used as reviewer, and each relevant correction logged.
+  5. Examples carry no real emails, recruiter names or LinkedIn captures.
+- **Why:** the evaluators want evidence of ownership and judgement, which shows more in the questions asked and the corrections made than in the amount of generated code.
+- **Trade-offs / limitations:** the log is curated, not a complete record; it depends on discipline at the end of each sprint.
+
+### A-22 — Language, money storage and formatting
+
+- **Status:** Decided (2026-12-04)
+- **Context:** the assessment and its evaluators are in English, the customers are in the UK and Ireland, and prices are given in minor units (B-08).
+- **Options:** UI and emails in English; in Portuguese; internationalised (several languages).
+- **Decision:**
+  1. UI and emails in **English**; no translation or i18n layer.
+  2. Amounts are displayed with `Intl.NumberFormat` using the order currency (£ for GBP, € for EUR), with locale `en-GB` for GBP and `en-IE` for EUR.
+  3. Money is always stored and computed as **integers in minor units** (pence/cents); formatting happens only in the UI and in emails. How fractions are rounded is decided with the VAT rules (A-08, D-15).
+  4. Dates are stored in UTC and displayed in the browser's time zone using the `en-GB` format.
+- **Why:** English matches the assessment and its audience; `Intl` formats currencies correctly without extra code; integers avoid floating-point errors (for example `0.1 + 0.2 = 0.30000000000000004`) so totals always add up, and the provided data already uses minor units; UTC storage avoids time-zone bugs, which matter for the 10-minute expiry.
+- **Trade-offs / limitations:** no support for other languages or locales; a customer's browser time zone may differ from their delivery country.
+
+### A-19 — What the Orders module may write in existing data
+
+- **Status:** Decided (2026-12-04)
+- **Context:** customers and products belong to another developer's module (§6), and structures may be extended where appropriate (G-05), yet Orders must change stock (`Product.inStock`) and the customer counters (`completedOrdersCount`, `abandonedOrdersCount`) as orders are created, paid, expired or refunded.
+- **Options:** (1) Orders writes only stock and the two counters, in the same transaction as the order change; everything else new lives in Orders-owned tables; (2) Orders never writes, keeps reservations in its own table and computes available stock as `inStock − active reservations`.
+- **Decision:** (1). The existing Customer and Product structures are not altered. Orders owns the new tables (orders, order items, payments, refunds, pending emails and, if needed, coupon usage) and may update only `inStock` and the two counters of the existing data. The rules for when these change are decided in A-06 and A-13.
+- **Why:** it keeps stock changes atomic with the order change (important under concurrency), avoids a more complex availability query, and (2) would still need someone to decrement `inStock` once an order is paid.
+- **Trade-offs / limitations:** Orders is coupled to two columns of another module's tables. In production those writes would go through the owning module's API or events (listed in production readiness).
+
+### A-20 — Initial data: own seed
+
+- **Status:** Decided (2026-12-04)
+- **Context:** §6 says customers and products "are provided as initial data, which you can use to seed your database", but no data came with the assessment. The recruiter was asked and replied "no make assumption", read as "no, make assumptions".
+- **Options:** wait for official data; create our own seed.
+- **Decision:** create our own seed data following the provided structures (§6.1, §6.2), loaded by a single command and reused by tests. It deliberately includes edge cases: GB/GBP and IE/EUR customers; valid, expired, category and general (`null`) coupons; customers with non-zero order counters; products of each category including `null`; products with only `gbpMinor` or only `eurMinor`; out-of-stock products with and without `allowSellingWhenOutOfStock`; a low-stock product for concurrency tests.
+- **Why:** the recruiter confirmed there is no official data, and the edge cases are what make the business rules testable.
+- **Trade-offs / limitations:** the data is fictional and may differ from the real catalogue; only the structures are guaranteed to match.
+
+### A-05 — Product without a price in a currency
+
+- **Status:** Decided (2026-12-03)
+- **Context:** `PriceList.gbpMinor` and `eurMinor` are both optional (B-08), so a product may have no price in one currency; the assessment says nothing about what to do. Such a product cannot be sold in that currency.
+- **Options:** show it disabled with a notice; hide it.
+- **Decision:** in the catalogue, a product with no price in the selected currency is shown **disabled** with the notice "not available in <currency>". It cannot be added to the cart. Independently of the UI, the server rejects any order containing a product without a price in the customer's `orderCurrency`.
+- **Why:** the visitor sees that the product exists and why it cannot be bought, instead of a catalogue that changes unexplained when the currency is switched; the server rule keeps correctness independent of the UI.
+- **Trade-offs / limitations:** one more visual state than hiding. How the cart reacts when the customer's currency (known only after the email) lacks a price for an item is settled with the checkout flow (A-02 flow review).
+
+### A-02 — Browsing before the customer is known: currency-change alert
+
+- **Status:** Decided (2026-12-03)
+- **Context:** prices depend on the customer's `orderCurrency`, but the email is only required to create the order (O-01, O-02). Forcing an email before the catalogue could discourage purchases.
+- **Options:** (a) require the email before showing the catalogue; (b) browse anonymously with an indicative currency and reconcile when the email is given; (c) catalogue without prices until review.
+- **Decision:** (b).
+  - The catalogue shows prices in a currency chosen by the visitor (selector). That currency is only indicative.
+  - The email is asked when the visitor goes to the cart/checkout, and is validated against existing customers at that point (unknown email → cannot continue, O-03).
+  - If the customer's `orderCurrency` differs from the currency shown when the products were chosen, the cart is re-priced in the customer's currency and an alert explains the change; the customer must see the new totals before confirming.
+  - Items without a price in the customer's currency are flagged and must be removed (see A-05).
+  - The server is authoritative: the order is always priced with the customer's `orderCurrency`; the currency the client displayed is never trusted.
+- **Checkout flow** (all seven steps decided 2026-12-04; items marked _pending_ are validated in the sprint that builds them):
+  1. Catalogue with currency selector (default EUR). A product without a price in the selected currency is shown disabled ("not available in EUR"), not hidden.
+  2. Add products and quantities to the cart. The cart lives in the browser only (`localStorage`); there is no server-side cart and no stock reservation.
+  3. Cart screen: change quantities, remove items, see the estimated subtotal excluding VAT, computed by a preview endpoint that reuses the backend pricing code. Button "Checkout".
+  4. Identification (**decided 2026-12-04**): the email is requested when the customer clicks "Checkout" (skipped if already identified in the browser, with a "not you?" link to change it); it is compared case-insensitively and trimmed. An unknown email shows "no customer found for this email" and stops the flow (O-03). Same currency: nothing changes. Different currency: the cart is recalculated in the customer's `orderCurrency`, an alert explains it, and the currency selector is locked to the customer's currency. Items with no price in that currency are marked "not available in <currency>" in the alert and in the cart, and **the customer cannot continue until removing them** (not removed automatically, so the customer stays in control of what is bought).
+  5. Review (**decided 2026-12-04**): items, quantities, line prices, discount, VAT (rate and amount), total payable, currency and delivery country (O-07). All figures come from a preview endpoint that uses the same pricing code as order creation, so the frontend repeats no pricing rule. A field to type the coupon code recalculates the review; the coupon rules are _pending (A-07)_.
+  6. "Create order" (**decided 2026-12-04**): the client sends only the email, the products with quantities, the coupon code and an idempotency key, never amounts. The server recomputes everything and revalidates email, products, quantities, stock, coupon and prices. The button is disabled after the click and the idempotency key makes a repeated request return the same order. If validation fails (for example stock ran out) the customer sees a clear message and returns to the cart or review. On success the server stores the prices, VAT and discount in the order (snapshot) under a non-sequential id (UUID), and the customer is taken to the order page. The client does **not** send the total it saw, so a price changing between review and creation is not detected: a known, accepted limitation (the interval is seconds and product management is out of scope).
+  7. Order page and "My orders" (**decided 2026-12-04**). The order page opens right after creation and is reachable by id. It shows the order status and the payment status separately; the items and amounts stored in the order (quantities, discount, VAT, total); while the payment is pending, a countdown to the 10-minute expiry and the buttons "simulate successful payment" and "simulate failed payment"; once paid, "request refund". The available actions are returned by the API for the order's current state, so the rules stay in the server and the UI only renders what it receives. "My orders" lists the identified customer's orders (date, total, order status, payment status), each linking to its order page; if the browser has no identified customer it first asks for the email, using the checkout identification step. Pagination and filters: S5 (A-17). _Pending: state names (A-10, S2); confirm in S3 that the 10 minutes start at order creation, not at the cart (A-12); behaviour after a failed payment (A-11); how the page refreshes the status (D-18)._
+  - The server revalidates everything when the order is created (email, stock, coupon, prices); the email lookup in step 4 is only for UX. Order ids are non-sequential (UUID), since there is no login.
+  - The cart shows only an estimated subtotal excluding VAT because VAT depends on the delivery country and coupons belong to the customer, both unknown before step 4. _Pending: validate this reading of "review taxes and total" and the VAT rules in S2 (A-04, A-08, D-15)._
+  - Orders list scope: the orders of the identified customer (A-01); pagination and filters in S5 (A-17).
+- **Why:** it keeps browsing frictionless, still guarantees a correct and transparent final price, and the alert makes the change explicit instead of surprising.
+- **Trade-offs / limitations:**
+  - More UI states than option (a): currency selector, re-pricing, alert.
+  - Validating an email before an order exposes whether it exists (user enumeration). This follows from the assessment's model: authentication is explicitly out of scope (B-04) and the customer is identified only by the email typed at order time (O-02, O-03). The lookup returns just currency and country, not customer data. Listed as a known limitation; with real authentication this endpoint would not exist (the customer and currency would come from the session) and the currency-change alert would only apply to anonymous browsing.
+  - Selector default currency: **EUR** (decided 2026-12-03; reason to be confirmed by the author).
+  - Open follow-up: what the catalogue shows for products priced in only one currency (A-05).

@@ -1,0 +1,75 @@
+# Architecture
+
+> Draft (Sprint 1). Final version, with the production readiness section, in Sprint 7.
+
+High-level view of the **production** architecture the solution is designed
+for. The local implementation covers part of it; the table below says which
+parts are implemented, simulated or still to be introduced.
+
+```mermaid
+flowchart LR
+  Browser["Browser<br/>React SPA"]
+  CDN["CDN / static hosting"]
+  LB["Load balancer"]
+  API["API<br/>N stateless instances"]
+  Worker["Worker<br/>N instances: jobs"]
+  DB[("PostgreSQL<br/>orders, outbox,<br/>customers, products")]
+  Queue["Managed queue<br/>+ dead-letter queue"]
+  Sched["Scheduler"]
+  Pay["Payment provider"]
+  Mail["Email provider"]
+  Auth["Auth service<br/>(existing system)"]
+  Obs["Logs, metrics, alerts"]
+
+  Browser -->|static assets| CDN
+  Browser -->|HTTPS /api| LB --> API
+  API -->|session / token| Auth
+  API -->|"order transaction<br/>+ outbox message"| DB
+  API -->|pay / refund| Pay
+  Pay -->|webhook| API
+  Sched -->|trigger expiry| Worker
+  Worker -->|"expire orders,<br/>read outbox"| DB
+  Worker -->|publish messages| Queue
+  Queue -->|"consume, retry"| Worker
+  Worker -->|send confirmation| Mail
+  API -.-> Obs
+  Worker -.-> Obs
+
+  classDef impl fill:#d1fae5,stroke:#059669,color:#064e3b
+  classDef sim fill:#fef3c7,stroke:#d97706,color:#78350f
+  classDef todo fill:#f3f4f6,stroke:#6b7280,color:#374151,stroke-dasharray:4 3
+  class Browser,API,Worker,DB impl
+  class Queue,Sched,Pay,Mail,Auth sim
+  class CDN,LB,Obs todo
+```
+
+Green: implemented. Yellow: simulated locally. Grey dashed: to be introduced
+for production.
+
+## Components and responsibilities
+
+| Component                         | Responsibility                                                                                                         | Status                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| React SPA                         | Customer interface: catalogue, cart, checkout, order page, "My orders"                                                 | Implemented                                                                  |
+| CDN / static hosting              | Serves the SPA                                                                                                         | To introduce                                                                 |
+| Load balancer                     | Spreads requests across API instances                                                                                  | To introduce                                                                 |
+| API                               | Pricing, validation, order creation, payment and refund transitions; stateless                                         | Implemented                                                                  |
+| Worker                            | Scheduled jobs (payment expiry), outbox dispatch (emails), refund processing; independent of API requests              | Implemented                                                                  |
+| PostgreSQL                        | Source of truth: orders, payments, outbox, customers, products                                                         | Implemented in Docker; managed service with backups and replica to introduce |
+| Outbox                            | A message written in the same transaction as the payment, so a confirmation email exists exactly when the payment does | Implemented                                                                  |
+| Managed queue + dead-letter queue | Delivers outbox messages with retries; keeps permanent failures                                                        | Simulated: the worker reads the outbox directly                              |
+| Scheduler                         | Triggers the expiry job                                                                                                | Simulated: an interval inside the worker                                     |
+| Payment provider                  | Charges the customer and notifies the API by webhook                                                                   | Simulated: endpoints that simulate success or failure                        |
+| Email provider                    | Delivers emails                                                                                                        | Simulated: fake provider with configurable failure                           |
+| Auth service                      | Tells the API who the customer is                                                                                      | Simulated: `X-Customer-Email` header                                         |
+| Logs, metrics, alerts             | Operating the system                                                                                                   | Structured logs implemented; the rest to introduce                           |
+
+## Main flows
+
+1. **Create order (synchronous):** browser, API, database; one transaction validates, reserves stock and stores the order with its price snapshot.
+2. **Payment succeeds:** in one transaction the order becomes paid and an email message is written to the outbox.
+3. **Confirmation email (asynchronous):** the worker reads the outbox and sends the email; temporary failures are retried with growing delays; the payment is never affected.
+4. **Expiry (scheduled):** every few seconds the worker expires pending orders past 10 minutes with a conditional update, so only one instance succeeds and stock is released once.
+5. **Refund:** a paid order is refunded once, in full; processing is simulated.
+
+Decisions behind this design: [decisions.md](decisions.md) (D-07a, D-08, D-09, D-23).
