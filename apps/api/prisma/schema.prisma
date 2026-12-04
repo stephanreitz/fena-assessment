@@ -1,0 +1,65 @@
+// Data model. Customer, DiscountCoupon and Product mirror the provided
+// structures (assessment §6.1 and §6.2). Orders tables are added in later sprints.
+// The database URL lives in prisma.config.ts (Prisma 7).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Country {
+  GB
+  IE
+}
+
+enum Currency {
+  GBP
+  EUR
+}
+
+enum Category {
+  furniture
+  electronics
+}
+
+model Customer {
+  id                   String           @id @default(uuid()) @db.Uuid
+  name                 String
+  // Stored in lower case: the email stands in for the authenticated customer (A-01).
+  email                String           @unique
+  deliveryCountry      Country
+  orderCurrency        Currency
+  completedOrdersCount Int              @default(0)
+  abandonedOrdersCount Int              @default(0)
+  discountCoupons      DiscountCoupon[]
+}
+
+model DiscountCoupon {
+  id                 String    @id @default(uuid()) @db.Uuid
+  customerId         String    @db.Uuid
+  customer           Customer  @relation(fields: [customerId], references: [id])
+  code               String
+  expired            Boolean   @default(false)
+  discountPercentage Int
+  // null = valid for any product.
+  category           Category?
+
+  @@unique([customerId, code])
+}
+
+model Product {
+  id                         String    @id @default(uuid()) @db.Uuid
+  name                       String
+  shortDescription           String
+  inStock                    Int
+  allowSellingWhenOutOfStock Boolean   @default(false)
+  // null = uncategorised: no category coupon applies to it.
+  category                   Category?
+  // PriceList, flattened. Minor units (pence/cents), excluding VAT; each one optional.
+  gbpMinor                   Int?
+  eurMinor                   Int?
+}
