@@ -55,6 +55,36 @@ describe('GET /products', () => {
   });
 });
 
+describe('GET /customer', () => {
+  const identify = (email?: string) =>
+    app.inject({
+      method: 'GET',
+      url: '/customer',
+      headers: email === undefined ? {} : { 'x-customer-email': email },
+    });
+
+  it('returns currency and country for a known email (A-02)', async () => {
+    const response = await identify('Alice.GB@example.com');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      orderCurrency: 'GBP',
+      deliveryCountry: 'GB',
+    });
+  });
+
+  it('rejects an unknown email with CUSTOMER_NOT_FOUND (O-03)', async () => {
+    const response = await identify('nobody@example.com');
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({ error: { code: 'CUSTOMER_NOT_FOUND' } });
+  });
+
+  it('rejects a missing identity header with VALIDATION_ERROR', async () => {
+    const response = await identify();
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+  });
+});
+
 describe('unknown routes', () => {
   it('answer with the standard 404 error format', async () => {
     const response = await app.inject({ method: 'GET', url: '/nope' });

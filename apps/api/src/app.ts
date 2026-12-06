@@ -6,6 +6,7 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import type { Db } from './db';
+import { customerRoutes } from './routes/customers';
 import { healthRoutes } from './routes/health';
 import { productRoutes } from './routes/products';
 
@@ -40,6 +41,7 @@ export function buildApp({ db, logger = false }: { db: Db; logger?: boolean }) {
 
   app.register(healthRoutes, { db });
   app.register(productRoutes, { db });
+  app.register(customerRoutes, { db });
 
   return app;
 }
