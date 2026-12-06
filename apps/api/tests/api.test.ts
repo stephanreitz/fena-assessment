@@ -347,6 +347,7 @@ describe('POST /orders/:id/pay', () => {
   };
 
   const createOpenOrder = async (key: string) => {
+    await db.emailOutbox.deleteMany();
     await db.idempotencyRecord.deleteMany();
     await db.orderItem.deleteMany();
     await db.order.deleteMany();
@@ -419,6 +420,121 @@ describe('POST /orders/:id/pay', () => {
       paymentStatus: 'failed',
       availableActions: ['pay_success', 'pay_failure'],
     });
+  });
+});
+
+describe('POST /orders/:id/refund', () => {
+  const productIdByName = async (name: string) => {
+    const product = await db.product.findFirst({ where: { name } });
+    if (!product) throw new Error(`missing seed product ${name}`);
+    return product.id;
+  };
+
+  const createPaidOrder = async (key: string) => {
+    await db.emailOutbox.deleteMany();
+    await db.idempotencyRecord.deleteMany();
+    await db.orderItem.deleteMany();
+    await db.order.deleteMany();
+    await db.discountCoupon.updateMany({ data: { usedAt: null } });
+    await db.product.updateMany({
+      where: { name: 'Ceramic Mug Set' },
+      data: { inStock: 100 },
+    });
+    const mug = await productIdByName('Ceramic Mug Set');
+    const created = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'idempotency-key': key,
+        'content-type': 'application/json',
+      },
+      payload: {
+        items: [{ productId: mug, quantity: 2 }],
+        couponCode: 'WELCOME10',
+      },
+    });
+    const orderId = created.json().id as string;
+    await app.inject({
+      method: 'POST',
+      url: `/orders/${orderId}/pay`,
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'content-type': 'application/json',
+      },
+      payload: { result: 'success' },
+    });
+    return { orderId, mug };
+  };
+
+  it('refunds a paid order, restores stock, keeps coupon used (A-16)', async () => {
+    const { orderId, mug } = await createPaidOrder('refund-ok');
+    const stockBefore = (await db.product.findUniqueOrThrow({ where: { id: mug } })).inStock;
+    const customerBefore = await db.customer.findUniqueOrThrow({
+      where: { email: 'declan.ie@example.com' },
+    });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/orders/${orderId}/refund`,
+      headers: { 'x-customer-email': 'declan.ie@example.com' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      orderStatus: 'cancelled',
+      paymentStatus: 'refunded',
+      availableActions: [],
+    });
+
+    const stockAfter = (await db.product.findUniqueOrThrow({ where: { id: mug } })).inStock;
+    expect(stockAfter).toBe(stockBefore + 2);
+
+    const coupon = await db.discountCoupon.findFirstOrThrow({
+      where: { code: 'WELCOME10', customer: { email: 'declan.ie@example.com' } },
+    });
+    expect(coupon.usedAt).not.toBeNull();
+
+    const customerAfter = await db.customer.findUniqueOrThrow({
+      where: { email: 'declan.ie@example.com' },
+    });
+    expect(customerAfter.completedOrdersCount).toBe(customerBefore.completedOrdersCount);
+
+    const again = await app.inject({
+      method: 'POST',
+      url: `/orders/${orderId}/refund`,
+      headers: { 'x-customer-email': 'declan.ie@example.com' },
+    });
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toMatchObject({ error: { code: 'ORDER_ALREADY_REFUNDED' } });
+  });
+
+  it('rejects refund of an unpaid order', async () => {
+    await db.emailOutbox.deleteMany();
+    await db.idempotencyRecord.deleteMany();
+    await db.orderItem.deleteMany();
+    await db.order.deleteMany();
+    await db.product.updateMany({
+      where: { name: 'Ceramic Mug Set' },
+      data: { inStock: 100 },
+    });
+    const mug = await productIdByName('Ceramic Mug Set');
+    const created = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'idempotency-key': 'refund-unpaid',
+        'content-type': 'application/json',
+      },
+      payload: { items: [{ productId: mug, quantity: 1 }] },
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: `/orders/${created.json().id}/refund`,
+      headers: { 'x-customer-email': 'declan.ie@example.com' },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'ORDER_NOT_REFUNDABLE' } });
   });
 });
 

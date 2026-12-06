@@ -34,4 +34,10 @@ export const quoteErrorHttp: Record<
     status: 409,
     message: 'Order can no longer be paid (concurrent update)',
   },
+  ORDER_NOT_REFUNDABLE: { status: 409, message: 'Order cannot be refunded in its current state' },
+  ORDER_ALREADY_REFUNDED: { status: 409, message: 'Order has already been refunded' },
+  ORDER_NOT_REFUNDABLE_RACE: {
+    status: 409,
+    message: 'Order can no longer be refunded (concurrent update)',
+  },
 };

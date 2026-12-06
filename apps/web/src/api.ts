@@ -145,3 +145,13 @@ export async function payOrder(
   const body = await readJson<ApiError>(response);
   throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
 }
+
+export async function refundOrder(email: string, orderId: string): Promise<Order> {
+  const response = await fetch(`/api/orders/${orderId}/refund`, {
+    method: 'POST',
+    headers: { 'X-Customer-Email': email },
+  });
+  if (response.ok) return readJson<Order>(response);
+  const body = await readJson<ApiError>(response);
+  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+}
