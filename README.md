@@ -30,7 +30,8 @@ Open http://localhost:5173. The API listens on port 3001 (the web app proxies `/
 
 No `.env` file is needed. Optional variables: `DATABASE_URL` (default: the Docker database),
 `API_PORT` (default 3001), `DB_PORT` (host port of the Docker database, default 5433),
-`ORDER_EXPIRY_MINUTES` (default 10), `EXPIRY_SCAN_INTERVAL_MS` (default 5000).
+`ORDER_EXPIRY_MINUTES` (default 10), `EXPIRY_SCAN_INTERVAL_MS` (default 5000),
+`EMAIL_SCAN_INTERVAL_MS` (default 5000), `EMAIL_FAIL_TIMES` (default 0; simulated send failures).
 
 _Setup is verified from a clean clone in Sprint 7._
 
@@ -41,7 +42,8 @@ Seed customers include `alice.gb@example.com` (GBP) and `declan.ie@example.com` 
 1. Browse the catalogue, add products to the cart, open **Checkout**.
 2. Enter a seed email → review totals (optional coupon, e.g. `WELCOME10` for Declan) → **Create order**.
 3. On the order page, use **Simulate successful payment** or **Simulate failed payment** (retry until the window ends).
-4. The page refreshes every few seconds while payment is still open (D-18).
+4. After a successful payment, use **Request refund** if you want a full refund (stock restored; coupon stays used).
+5. The page refreshes every few seconds while payment is still open (D-18).
 
 ### Demonstrate expiry without the browser
 
@@ -53,6 +55,16 @@ ORDER_EXPIRY_MINUTES=1 EXPIRY_SCAN_INTERVAL_MS=2000 npm run dev
 ```
 
 Create an order and wait about a minute without paying: payment becomes `expired`, stock is released, and a used coupon is restored. Automated coverage: `apps/api/tests/expire-orders.test.ts`.
+
+### Demonstrate confirmation email retries
+
+On successful payment the API writes a row to the email outbox in the same transaction; the worker sends it. Watch the worker log for `[email] …`. To force temporary failures then success:
+
+```bash
+EMAIL_FAIL_TIMES=2 EMAIL_SCAN_INTERVAL_MS=2000 npm run dev
+```
+
+Pay an order: the first two dispatch attempts fail; a later attempt sends. Payment stays `paid` either way. Automated coverage: `apps/api/tests/dispatch-emails.test.ts`.
 
 ## Assessment deliverables
 
