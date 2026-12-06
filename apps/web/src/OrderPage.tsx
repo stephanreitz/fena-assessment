@@ -1,15 +1,29 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { fetchOrder } from './api';
+import { fetchOrder, payOrder } from './api';
 import { formatMoney } from './format';
 
 export function OrderPage({ email }: { email: string | null }) {
   const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
 
-  const { data, isPending, isError, error, refetch } = useQuery({
+  const payable =
+    (status: string | undefined) => status === 'pending' || status === 'failed';
+
+  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['order', email, id],
     queryFn: () => fetchOrder(email!, id!),
     enabled: !!email && !!id,
+    // Poll while still payable so expiry/payment show up without F5 (D-18).
+    refetchInterval: (query) =>
+      payable(query.state.data?.paymentStatus) ? 4000 : false,
+  });
+
+  const payMutation = useMutation({
+    mutationFn: (result: 'success' | 'failure') => payOrder(email!, id!, result),
+    onSuccess: (order) => {
+      queryClient.setQueryData(['order', email, id], order);
+    },
   });
 
   if (!email) {
@@ -41,7 +55,17 @@ export function OrderPage({ email }: { email: string | null }) {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">Order</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">Order</h1>
+        <button
+          type="button"
+          className="text-sm underline"
+          onClick={() => refetch()}
+          disabled={isFetching}
+        >
+          {isFetching ? 'Refreshing…' : 'Refresh'}
+        </button>
+      </div>
       <p className="text-sm text-gray-600">ID: {data.id}</p>
       <p>
         Order: <strong>{data.orderStatus}</strong> · Payment:{' '}
@@ -78,10 +102,34 @@ export function OrderPage({ email }: { email: string | null }) {
           <dd>{formatMoney(data.totalPayableMinor, data.currency)}</dd>
         </div>
       </dl>
-      {data.availableActions.length > 0 ? (
-        <p className="text-sm text-gray-600">
-          Available actions: {data.availableActions.join(', ')} (payment simulation in the next
-          sprint).
+      {data.availableActions.includes('pay_success') ||
+      data.availableActions.includes('pay_failure') ? (
+        <div className="flex flex-wrap gap-2">
+          {data.availableActions.includes('pay_success') ? (
+            <button
+              type="button"
+              className="rounded bg-gray-900 px-3 py-2 text-sm text-white disabled:bg-gray-400"
+              disabled={payMutation.isPending}
+              onClick={() => payMutation.mutate('success')}
+            >
+              Simulate successful payment
+            </button>
+          ) : null}
+          {data.availableActions.includes('pay_failure') ? (
+            <button
+              type="button"
+              className="rounded border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
+              disabled={payMutation.isPending}
+              onClick={() => payMutation.mutate('failure')}
+            >
+              Simulate failed payment
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {payMutation.isError ? (
+        <p role="alert" className="text-sm text-red-700">
+          {(payMutation.error as Error).message}
         </p>
       ) : null}
       <Link className="inline-block underline" to="/">
