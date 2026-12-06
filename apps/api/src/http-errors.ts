@@ -5,7 +5,7 @@ export function errorBody(code: string, message: string, details: unknown = null
 
 export const quoteErrorHttp: Record<
   string,
-  { status: 400 | 409 | 422; message: string }
+  { status: 400 | 404 | 409 | 422; message: string }
 > = {
   CUSTOMER_NOT_FOUND: { status: 422, message: 'No customer found for this email' },
   // A-09: quantity / line-count violations are validation errors.
@@ -26,5 +26,12 @@ export const quoteErrorHttp: Record<
   COUPON_CATEGORY_MISMATCH: {
     status: 422,
     message: 'Coupon category does not match any item in the order',
+  },
+  ORDER_NOT_FOUND: { status: 404, message: 'Order not found' },
+  ORDER_NOT_PAYABLE: { status: 409, message: 'Order cannot be paid in its current state' },
+  ORDER_EXPIRED: { status: 409, message: 'Order payment window has expired' },
+  ORDER_NOT_PAYABLE_RACE: {
+    status: 409,
+    message: 'Order can no longer be paid (concurrent update)',
   },
 };

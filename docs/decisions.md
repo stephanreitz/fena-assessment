@@ -39,9 +39,9 @@ reason. The questions still open live in the sprint plan.
 | A-08 | Discount calculation, order of discount and VAT, rounding          | S2      | Decided                            |
 | A-09 | Quantities, line items, duplicates, limits                         | S2      | Decided                            |
 | A-10 | Order and payment statuses (state machines)                        | S2      | Decided                            |
-| A-11 | Failed payment attempt: retry, history                             | S3      | Open                               |
-| A-12 | Expiration: effects and boundaries                                 | S3      | Open                               |
-| A-13 | `completedOrdersCount` / `abandonedOrdersCount` semantics          | S3      | Open                               |
+| A-11 | Failed payment attempt: retry, history                             | S3      | Decided                            |
+| A-12 | Expiration: effects and boundaries                                 | S3      | Decided                            |
+| A-13 | `completedOrdersCount` / `abandonedOrdersCount` semantics          | S3      | Decided                            |
 | A-14 | Confirmation email: content and rules                              | S4      | Open                               |
 | A-15 | Email retry policy and permanent failure                           | S4      | Open                               |
 | A-16 | Refund eligibility and effects                                     | S4      | Open                               |
@@ -66,15 +66,15 @@ reason. The questions still open live in the sprint plan.
 | D-07b | Data access and migrations                                                                    | S1      | Decided                      |
 | D-08  | Process topology: API vs worker(s)                                                            | S1      | Decided                      |
 | D-09  | Asynchronous mechanism (queue)                                                                | S1      | Decided                      |
-| D-10  | Expiration mechanism and multi-instance safety                                                | S3      | Open                         |
+| D-10  | Expiration mechanism and multi-instance safety                                                | S3      | Decided                      |
 | D-11  | Email delivery: outbox, retries, simulated provider                                           | S4      | Open                         |
-| D-12  | Payment simulation design                                                                     | S3      | Open                         |
+| D-12  | Payment simulation design                                                                     | S3      | Decided                      |
 | D-13  | Refund processing simulation                                                                  | S4      | Open                         |
 | D-14  | Concurrency and consistency (stock, status transitions)                                       | S2      | Decided                      |
 | D-15  | Money and VAT implementation                                                                  | S2      | Decided                      |
 | D-16  | API conventions (identity, money, errors, idempotency); endpoints are designed in each sprint | S1      | Decided                      |
 | D-17  | Frontend stack and responsive approach                                                        | S1      | Decided                      |
-| D-18  | Keeping statuses fresh in the UI                                                              | S3 → S5 | Open                         |
+| D-18  | Keeping statuses fresh in the UI                                                              | S3 → S5 | Decided (S3; revisit list in S5) |
 | D-19  | Test strategy and priority scenarios                                                          | S1 → S6 | Decided (v1, refined in S6)  |
 | D-20  | Tooling and CI                                                                                | S1      | Decided                      |
 | D-21  | Local run experience and seed command                                                         | S1      | Decided                      |
@@ -486,3 +486,71 @@ reason. The questions still open live in the sprint plan.
   5. Those pure functions are the **Red/Green** surface for the S2 money scenarios; HTTP tests only check that the routes call them and persist the snapshot.
 - **Why:** one module keeps preview, creation and tests identical; a library would add dependency and hide a short rule the evaluator should read; catalogue totals fit safely in `number`; two countries changing rarely do not justify a rates table.
 - **Trade-offs / limitations:** `number` is exact only up to 2⁵³ − 1 (irrelevant for this catalogue); changing a rate later is a code change (old orders keep their snapshot). A-04 still confirms the percentages and the official source.
+
+### A-12 — Payment expiry: clock start, effects, late payment
+
+- **Status:** Decided (2026-12-06)
+- **Context:** unpaid orders become `expired` after 10 minutes (P-02, P-03). The assessment does not say whether the clock starts at cart or at order creation, nor what happens to stock and the coupon. Stock release on expiry was already chosen in A-06; statuses in A-10.
+- **Options:** start the clock at cart vs. at order creation; restore vs. keep the coupon on expiry; trust only the worker vs. also reject payment after `expiresAt` in the API.
+- **Decision:**
+  1. The **10 minutes start at order creation** (not at the cart). `Order.expiresAt` is set then (`createdAt` + `ORDER_EXPIRY_MINUTES`, default 10; D-21).
+  2. On expiry (conditional transition, D-10/D-14): `paymentStatus = expired`, `orderStatus = cancelled` (A-10); **stock is released** (A-06); the coupon’s **`usedAt` is cleared** so the customer can use it again (purchase never completed).
+  3. **Payment after `expiresAt` is rejected** by the API even if the worker has not run yet (`now >= expiresAt` → conflict / not payable). The worker remains the path that releases stock and restores the coupon.
+  4. Acceptable worker delay: on the order of the scan interval (a few seconds to ~15 s locally); documented, not zero.
+- **Why:** matches §7.2 wording (deadline after the order exists); releasing stock and restoring the coupon treat an unpaid expiry as an abandoned checkout, not a completed purchase; rejecting late payment at the API closes the race with a slow worker.
+- **Trade-offs / limitations:** a customer could create and let expire to hold stock briefly and still reuse the coupon — accepted at this catalogue size. Refund behaviour for coupons stays A-16 (paid then undone; likely keep `usedAt`). Job interval and locking details are D-10.
+
+### A-11 — Failed payment: retry, history, limits
+
+- **Status:** Decided (2026-12-06)
+- **Context:** payment success and failure are simulated (P-01). A-10 already made `failed` non-terminal (retry until expiry) and A-06 keeps stock reserved while the order can still be paid. Open points were attempt history and a hard attempt cap.
+- **Options:** (A) only the current `paymentStatus`, window limited by `expiresAt`; (B) a persisted attempt history table; (C) max N failures then cancel.
+- **Decision:** **(A).** A failed simulation sets `paymentStatus = failed` (order stays `open`); the customer may try again until `expiresAt`. No attempt history table and no max-attempt rule beyond the 10-minute window.
+- **Why:** the assessment asks to simulate success/failure, not an audit log of tries; A-10 already covers retry; extra schema or invented limits would be over-engineering.
+- **Trade-offs / limitations:** the UI cannot show “attempt 2 of 3”; only the latest status. Sufficient for local simulation.
+
+### A-13 — `completedOrdersCount` and `abandonedOrdersCount`
+
+- **Status:** Decided (2026-12-06)
+- **Context:** the customer structure includes both counters (§6.1); Orders may update them (A-19). The assessment never says when they change or whether any rule reads them.
+- **Options:** increment on pay/expire only; also adjust on refund; invent discounts or limits based on the counters.
+- **Decision:**
+  1. **`completedOrdersCount` +1** when payment succeeds (`paid` / order `completed`).
+  2. **`abandonedOrdersCount` +1** when payment expires (`expired` / order `cancelled`).
+  3. A **failed** payment attempt does not change either counter (the order can still be paid).
+  4. A **refund** does not change either counter in this sprint (A-16 may revisit).
+  5. **No business rule** in this module reads the counters (no tiered discount, no purchase limit). They are maintained so the existing fields stay meaningful.
+- **Why:** the obvious meaning of the names, without inventing promotions the PDF does not describe.
+- **Trade-offs / limitations:** after a refund, `completedOrdersCount` still includes that order; acceptable until A-16 says otherwise.
+
+### D-12 — Payment simulation: explicit API endpoints
+
+- **Status:** Decided (2026-12-06)
+- **Context:** no real payment provider (P-04); the UI must offer simulate success/failure (A-02, A-10). Need a clear way to demonstrate payment without cloud services.
+- **Options:** (A) HTTP endpoints that apply the desired result; (B) a `PaymentGateway` interface with an in-process fake; (C) a separate process posting webhooks.
+- **Decision:** **(A).** Endpoints such as `POST /orders/:id/pay` with a body `{ "result": "success" | "failure" }` (exact path fixed at implementation). Requires `X-Customer-Email`; only the owning customer; only while `paymentStatus` is `pending` or `failed` and `now < expiresAt` (A-12). Conditional status update (D-14): success → `paid` + `completed` and `completedOrdersCount + 1` (A-13); failure → `failed`. The UI calls only actions listed in `availableActions`. No gateway interface or webhook simulator in this sprint.
+- **Why:** matches how the evaluator and the SPA will trigger the simulation; easy to test with `inject()` / curl; a gateway abstraction would be unused complexity locally.
+- **Trade-offs / limitations:** does not model an async provider or webhooks (noted for production readiness). Idempotency of pay is the conditional update, not an Idempotency-Key (D-16).
+
+### D-10 — Expiry job: periodic scan and conditional update
+
+- **Status:** Decided (2026-12-06)
+- **Context:** unpaid orders must expire independently of the browser and of API request handling (P-02, P-03, I-03); several worker instances must not expire the same order twice (I-01); restarts must still catch overdue orders (I-05). D-08/D-09 already chose a worker process and PostgreSQL-backed scheduled jobs without a queue library.
+- **Options:** (A) periodic scan of due orders; (B) one scheduled row per order at `expiresAt` with `SKIP LOCKED`; (C) in-API timers.
+- **Decision:** **(A).**
+  1. The worker runs `expireUnpaidOrders` on a short interval (about 5 seconds locally; configurable).
+  2. Each pass loads candidates: `paymentStatus` in (`pending`, `failed`) and `expiresAt <= now`.
+  3. For each candidate, **one transaction**: conditional `updateMany` to `expired` + `cancelled` only if still `pending`/`failed`; if affected count is 1, release stock, clear coupon `usedAt` (A-12), and increment `abandonedOrdersCount` (A-13). If count is 0, another worker or a payment already won — no side effects.
+  4. **Double protection with the API** (A-12): pay is rejected when `now >= expiresAt` even before the job runs.
+  5. No per-order delayed-job table in this sprint.
+- **Why:** matches D-09 with the least new machinery; conditional updates give multi-instance safety; overdue rows remain in the database so a restarted worker still expires them on the next scan.
+- **Trade-offs / limitations:** expiry can lag by up to one scan interval (acceptable and documented). Under huge volume a per-order schedule or `SKIP LOCKED` claim queue would scale better — production note, not needed for this catalogue.
+
+### D-18 — Keeping order status fresh in the UI
+
+- **Status:** Decided (2026-12-06); list page behaviour may be revisited in S5.
+- **Context:** payment and expiry change the order without a full page reload (M-03); TanStack Query is already used (D-17).
+- **Options:** (A) refresh button only; (B) short polling while payable plus a refresh button; (C) SSE/WebSocket.
+- **Decision:** **(B).** On the order detail page, while `paymentStatus` is `pending` or `failed`, TanStack Query refetches on an interval of about 3–5 seconds; polling stops once the status is terminal for payment (`paid`, `expired`, or later `refunded`). A manual Refresh control remains available. No SSE or WebSocket.
+- **Why:** the customer sees expiry and a successful payment without pressing F5; the cost is a few GETs on one page; SSE would add a channel and operational complexity the assessment does not need.
+- **Trade-offs / limitations:** not instantaneous (up to one poll interval). “My orders” list refresh is left to S5 if needed.

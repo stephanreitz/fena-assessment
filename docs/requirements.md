@@ -27,9 +27,9 @@ decision(s) that resolve it and the sprint that delivers it.
 | ------ | ---------------------------------------------------------------------------------------- | ---------------- | ------ | ------ |
 | I-01 ⚠ | May run on multiple instances                                                            | D-08, D-10, D-14 | S3     | todo   |
 | I-02 ⚠ | Different parts have different workloads/responsibilities                                | D-08             | S1     | wip    |
-| I-03   | Some operations run independently of API requests                                        | D-08, D-09, D-10 | S3     | todo   |
-| I-04 ⚠ | Many customers interact simultaneously                                                   | D-14             | S2     | wip    |
-| I-05 ⚠ | Restarts and temporary component failures happen                                         | D-09, D-11       | S3–S4  | todo   |
+| I-03   | Some operations run independently of API requests                                        | D-08, D-09, D-10 | S3     | wip    |
+| I-04 ⚠ | Many customers interact simultaneously                                                   | D-14             | S2–S3  | wip    |
+| I-05 ⚠ | Restarts and temporary component failures happen                                         | D-09, D-11       | S3–S4  | wip    |
 | I-06 ⚠ | Workloads may grow                                                                       | D-23             | S1, S7 | todo   |
 | I-07   | Identify infrastructure components and their responsibilities                            | D-23             | S1, S7 | todo   |
 | I-08   | Queues/schedulers/workers implemented or simulated, with intended behaviour demonstrated | D-09, D-10       | S3–S4  | todo   |
@@ -64,10 +64,10 @@ decision(s) that resolve it and the sprint that delivers it.
 
 | ID     | Requirement                                                    | Ref              | Sprint | Status |
 | ------ | -------------------------------------------------------------- | ---------------- | ------ | ------ |
-| P-01 ⚠ | Simulate successful and unsuccessful payment attempts          | A-10, A-11, D-12 | S3     | todo   |
-| P-02 ⚠ | Unpaid 10 minutes after creation → payment status `expired`    | A-12, D-10       | S3     | todo   |
-| P-03   | Expiration independent of customer activity or an open browser | D-08, D-10       | S3     | todo   |
-| P-04   | No real payment processing or provider                         | D-12             | S3     | todo   |
+| P-01 ⚠ | Simulate successful and unsuccessful payment attempts          | A-10, A-11, D-12 | S3     | done   |
+| P-02 ⚠ | Unpaid 10 minutes after creation → payment status `expired`    | A-12, D-10       | S3     | done   |
+| P-03   | Expiration independent of customer activity or an open browser | D-08, D-10       | S3     | done   |
+| P-04   | No real payment processing or provider                         | D-12             | S3     | done   |
 
 ## Order confirmation (§7.3)
 
@@ -94,7 +94,7 @@ decision(s) that resolve it and the sprint that delivers it.
 | M-01 ⚠ | List previously created orders          | A-17       | S5     | todo   |
 | M-02   | View individual order details           | A-18       | S2, S5 | wip    |
 | M-03 ⚠ | View current order and payment statuses | A-10, D-18 | S3, S5 | wip    |
-| M-04 ⚠ | Perform available order-related actions | A-10, A-16 | S3–S5  | todo   |
+| M-04 ⚠ | Perform available order-related actions | A-10, A-16 | S3–S5  | wip    |
 | M-05   | UI and flows freely organised           | D-17       | S5     | todo   |
 
 ## Deliverables (§8)

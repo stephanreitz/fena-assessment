@@ -6,6 +6,7 @@ import { errorBody, quoteErrorHttp } from '../http-errors';
 import { availableActions } from '../order-actions';
 import { MAX_ORDER_LINES, MAX_QUANTITY_PER_PRODUCT } from '../order-items';
 import { buildOrderQuote } from '../order-quote';
+import { payOrder } from '../pay-order';
 
 const errorSchema = z.object({
   error: z.object({
@@ -137,7 +138,7 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db }
           message: result.code,
         };
         return reply
-          .status(mapped.status)
+          .status(mapped.status as 400 | 409 | 422)
           .send(errorBody(result.code, mapped.message, result.details ?? null));
       }
 
@@ -211,7 +212,7 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db }
           message: result.code,
         };
         return reply
-          .status(mapped.status)
+          .status(mapped.status as 400 | 409 | 422)
           .send(errorBody(result.code, mapped.message, result.details ?? null));
       }
 
@@ -283,6 +284,44 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db }
         expiresAt: order.expiresAt,
         availableActions: availableActions(order.orderStatus, order.paymentStatus),
       });
+    },
+  );
+
+  // Simulate payment success or failure (D-12).
+  app.post(
+    '/orders/:id/pay',
+    {
+      schema: {
+        headers: identityHeader,
+        params: z.object({ id: z.uuid() }),
+        body: z.object({ result: z.enum(['success', 'failure']) }),
+        response: {
+          200: orderResponseSchema,
+          400: errorSchema,
+          404: errorSchema,
+          409: errorSchema,
+          422: errorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await payOrder(db, {
+        email: request.headers['x-customer-email'],
+        orderId: request.params.id,
+        result: request.body.result,
+      });
+
+      if (!result.ok) {
+        const mapped = quoteErrorHttp[result.code] ?? {
+          status: 409 as const,
+          message: result.code,
+        };
+        return reply
+          .status(mapped.status as 404 | 409 | 422)
+          .send(errorBody(result.code, mapped.message));
+      }
+
+      return serializeOrder(result.order);
     },
   );
 };

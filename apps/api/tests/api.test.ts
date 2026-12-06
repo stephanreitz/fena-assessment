@@ -339,6 +339,81 @@ describe('GET /orders/:id', () => {
   });
 });
 
+describe('POST /orders/:id/pay', () => {
+  const productIdByName = async (name: string) => {
+    const product = await db.product.findFirst({ where: { name } });
+    if (!product) throw new Error(`missing seed product ${name}`);
+    return product.id;
+  };
+
+  const createOpenOrder = async (key: string) => {
+    await db.idempotencyRecord.deleteMany();
+    await db.orderItem.deleteMany();
+    await db.order.deleteMany();
+    await db.product.updateMany({
+      where: { name: 'Ceramic Mug Set' },
+      data: { inStock: 100 },
+    });
+    const mug = await productIdByName('Ceramic Mug Set');
+    const created = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'idempotency-key': key,
+        'content-type': 'application/json',
+      },
+      payload: { items: [{ productId: mug, quantity: 1 }] },
+    });
+    return created.json().id as string;
+  };
+
+  it('marks the order paid and increments completedOrdersCount (A-13)', async () => {
+    const orderId = await createOpenOrder('pay-success');
+    const before = await db.customer.findUniqueOrThrow({
+      where: { email: 'declan.ie@example.com' },
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: `/orders/${orderId}/pay`,
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'content-type': 'application/json',
+      },
+      payload: { result: 'success' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      orderStatus: 'completed',
+      paymentStatus: 'paid',
+      availableActions: ['request_refund'],
+    });
+    const after = await db.customer.findUniqueOrThrow({
+      where: { email: 'declan.ie@example.com' },
+    });
+    expect(after.completedOrdersCount).toBe(before.completedOrdersCount + 1);
+  });
+
+  it('sets failed and keeps the order open for retry (A-11)', async () => {
+    const orderId = await createOpenOrder('pay-fail');
+    const response = await app.inject({
+      method: 'POST',
+      url: `/orders/${orderId}/pay`,
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'content-type': 'application/json',
+      },
+      payload: { result: 'failure' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      orderStatus: 'open',
+      paymentStatus: 'failed',
+      availableActions: ['pay_success', 'pay_failure'],
+    });
+  });
+});
+
 describe('unknown routes', () => {
   it('answer with the standard 404 error format', async () => {
     const response = await app.inject({ method: 'GET', url: '/nope' });

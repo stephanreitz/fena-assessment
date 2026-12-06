@@ -4,4 +4,6 @@ export const config = {
   apiPort: Number(process.env.API_PORT ?? 3001),
   // Payment window from order creation (P-02); overridable for demos (D-21).
   orderExpiryMinutes: Number(process.env.ORDER_EXPIRY_MINUTES ?? 10),
+  // How often the worker scans for unpaid orders past expiresAt (D-10).
+  expiryScanIntervalMs: Number(process.env.EXPIRY_SCAN_INTERVAL_MS ?? 5000),
 };
