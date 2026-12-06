@@ -16,3 +16,9 @@ apps/api/src/generated/
 # OS / editor
 .DS_Store
 .idea/
+
+# Agent skill packs (not part of the app; must not be committed)
+**/.agents/
+**/.claude/
+**/.windsurf/
+**/skills-lock.json
