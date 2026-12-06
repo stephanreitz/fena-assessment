@@ -29,9 +29,30 @@ Open http://localhost:5173. The API listens on port 3001 (the web app proxies `/
 | `npm run db:reset`                   | Recreates the development database and reloads the initial data                 |
 
 No `.env` file is needed. Optional variables: `DATABASE_URL` (default: the Docker database),
-`API_PORT` (default 3001), `DB_PORT` (host port of the Docker database, default 5433).
+`API_PORT` (default 3001), `DB_PORT` (host port of the Docker database, default 5433),
+`ORDER_EXPIRY_MINUTES` (default 10), `EXPIRY_SCAN_INTERVAL_MS` (default 5000).
 
 _Setup is verified from a clean clone in Sprint 7._
+
+## Try the order flow
+
+Seed customers include `alice.gb@example.com` (GBP) and `declan.ie@example.com` (EUR).
+
+1. Browse the catalogue, add products to the cart, open **Checkout**.
+2. Enter a seed email → review totals (optional coupon, e.g. `WELCOME10` for Declan) → **Create order**.
+3. On the order page, use **Simulate successful payment** or **Simulate failed payment** (retry until the window ends).
+4. The page refreshes every few seconds while payment is still open (D-18).
+
+### Demonstrate expiry without the browser
+
+The worker process (started by `npm run dev`) expires unpaid orders past `expiresAt` on its own scan interval. For a quick demo:
+
+```bash
+# Short window + frequent scan (in the same shell before npm run dev, or in .env)
+ORDER_EXPIRY_MINUTES=1 EXPIRY_SCAN_INTERVAL_MS=2000 npm run dev
+```
+
+Create an order and wait about a minute without paying: payment becomes `expired`, stock is released, and a used coupon is restored. Automated coverage: `apps/api/tests/expire-orders.test.ts`.
 
 ## Assessment deliverables
 
