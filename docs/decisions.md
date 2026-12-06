@@ -42,9 +42,9 @@ reason. The questions still open live in the sprint plan.
 | A-11 | Failed payment attempt: retry, history                             | S3      | Decided                            |
 | A-12 | Expiration: effects and boundaries                                 | S3      | Decided                            |
 | A-13 | `completedOrdersCount` / `abandonedOrdersCount` semantics          | S3      | Decided                            |
-| A-14 | Confirmation email: content and rules                              | S4      | Open                               |
-| A-15 | Email retry policy and permanent failure                           | S4      | Open                               |
-| A-16 | Refund eligibility and effects                                     | S4      | Open                               |
+| A-14 | Confirmation email: content and rules                              | S4      | Decided                            |
+| A-15 | Email retry policy and permanent failure                           | S4      | Decided                            |
+| A-16 | Refund eligibility and effects                                     | S4      | Decided                            |
 | A-17 | Order list: pagination and filters (scope settled by A-01)         | S5      | Open                               |
 | A-18 | Order review: preview vs detail; price snapshot                    | S2      | Decided (see A-02 flow, steps 5–6) |
 | A-19 | Extending the provided data structures; what Orders may write      | S1      | Decided                            |
@@ -67,9 +67,9 @@ reason. The questions still open live in the sprint plan.
 | D-08  | Process topology: API vs worker(s)                                                            | S1      | Decided                      |
 | D-09  | Asynchronous mechanism (queue)                                                                | S1      | Decided                      |
 | D-10  | Expiration mechanism and multi-instance safety                                                | S3      | Decided                      |
-| D-11  | Email delivery: outbox, retries, simulated provider                                           | S4      | Open                         |
+| D-11  | Email delivery: outbox, retries, simulated provider                                           | S4      | Decided                      |
 | D-12  | Payment simulation design                                                                     | S3      | Decided                      |
-| D-13  | Refund processing simulation                                                                  | S4      | Open                         |
+| D-13  | Refund processing simulation                                                                  | S4      | Decided                      |
 | D-14  | Concurrency and consistency (stock, status transitions)                                       | S2      | Decided                      |
 | D-15  | Money and VAT implementation                                                                  | S2      | Decided                      |
 | D-16  | API conventions (identity, money, errors, idempotency); endpoints are designed in each sprint | S1      | Decided                      |
@@ -554,3 +554,63 @@ reason. The questions still open live in the sprint plan.
 - **Decision:** **(B).** On the order detail page, while `paymentStatus` is `pending` or `failed`, TanStack Query refetches on an interval of about 3–5 seconds; polling stops once the status is terminal for payment (`paid`, `expired`, or later `refunded`). A manual Refresh control remains available. No SSE or WebSocket.
 - **Why:** the customer sees expiry and a successful payment without pressing F5; the cost is a few GETs on one page; SSE would add a channel and operational complexity the assessment does not need.
 - **Trade-offs / limitations:** not instantaneous (up to one poll interval). “My orders” list refresh is left to S5 if needed.
+
+### A-14 — Confirmation email content and rules
+
+- **Status:** Decided (2026-12-06)
+- **Context:** after successful payment, send a confirmation email with order details (E-01); English (A-22); email delivery may be simulated (E-05).
+- **Options:** plain text vs HTML; one email vs many; whether to send a refund email (not required by the PDF).
+- **Decision:**
+  1. **One** confirmation email per paid order, to the customer's email.
+  2. **Plain text** body including: order id, currency, line items (name, quantity, line amounts), discount total, VAT rate and amount, total payable (from the order snapshot).
+  3. **No refund email** in this module; documented as a known limitation (refund still updates order/payment state in A-16).
+- **Why:** matches §7.3 without a template engine or extra notification types the assessment does not ask for.
+- **Trade-offs / limitations:** no HTML branding; refunds are silent by email. Outbox and retries are D-11 / A-15.
+
+### A-15 — Email retry policy and permanent failure
+
+- **Status:** Decided (2026-12-06)
+- **Context:** temporary email failures must not lose the notification (E-04); failures must not change payment or order status (E-03).
+- **Options:** fewer attempts; unlimited retries; manual resend endpoint.
+- **Decision:**
+  1. At most **5** send attempts per outbox message.
+  2. **Exponential backoff** between attempts (for example ~10s, 30s, 2min, 10min, 30min; exact delays fixed at implementation).
+  3. After the limit: outbox row marked **permanently failed**; the paid order is unchanged.
+  4. **No** customer-facing manual resend in this sprint (demo via configurable provider failure + worker behaviour).
+- **Why:** enough attempts to show recovery from temporary failure and a clear permanent-failure state, without extra UI.
+- **Trade-offs / limitations:** no operator resend tool. Exact backoff constants and outbox columns are D-11.
+
+### A-16 — Full refund eligibility and effects
+
+- **Status:** Decided (2026-12-06)
+- **Context:** a customer may request a full refund of a successfully paid order (F-01); partial refunds are out of scope (F-03). Status target already in A-10; stock release on refund in A-06; no refund email (A-14).
+- **Options:** restore vs keep coupon; adjust vs leave counters; time-limited refund window.
+- **Decision:**
+  1. Allowed only when `paymentStatus = paid` (and thus `orderStatus = completed`); **once**; **no** refund deadline.
+  2. On success: `paymentStatus = refunded`, `orderStatus = cancelled` (A-10); **restore stock** for each line (A-06); **do not** clear coupon `usedAt` (the purchase happened; contrast A-12 expiry); **do not** change `completedOrdersCount` / `abandonedOrdersCount` (A-13).
+  3. A second refund attempt → **409** with a stable code (e.g. `ORDER_ALREADY_REFUNDED`). Non-paid orders → **409** `ORDER_NOT_REFUNDABLE`.
+- **Why:** full undo of fulfilment stock without rewriting “completed purchase” history or reopening a spent coupon; matches the assessment’s full-refund-only scope.
+- **Trade-offs / limitations:** no partial refunds; no refund email; completed counter stays elevated after refund. Processing sync vs async is D-13.
+
+### D-11 — Email outbox, worker dispatch, simulated provider
+
+- **Status:** Decided (2026-12-06)
+- **Context:** confirmation must not delay or risk payment (E-02, E-03); temporary failures must retry without losing the message (E-04); delivery may be simulated (E-05). D-09 already chose a PostgreSQL outbox processed by the worker.
+- **Options:** log-only without a table; external queue; HTML inbox UI.
+- **Decision:**
+  1. On pay **success**, in the **same transaction** as the status update: insert one `EmailOutbox` row (unique per `orderId`) with recipient, subject, plain-text body (A-14), `status = pending`, `attempts = 0`, `nextAttemptAt = now`.
+  2. The worker job `dispatchPendingEmails` claims due rows (`pending` or retryable with `nextAttemptAt <= now`) safely under concurrency (`FOR UPDATE SKIP LOCKED` or equivalent conditional claim), calls a **`sendEmail` port**.
+  3. **Simulated provider:** logs the message; can be forced to fail for the first N attempts via config (e.g. `EMAIL_FAIL_TIMES`) so retries and permanent failure (A-15) are demonstrable.
+  4. Success → `status = sent`. Failure → increment attempts, set `lastError`, schedule next attempt with A-15 backoff; after max attempts → `status = failed` (permanent). Payment/order never change.
+  5. No separate “inbox” UI; the worker log (and tests) are enough to show delivery.
+- **Why:** classic transactional outbox with the least moving parts; unique `orderId` prevents duplicate confirmation emails; configurable failure proves E-04 without a real ESP.
+- **Trade-offs / limitations:** no HTML preview mailbox; production would relay the outbox to a managed queue + provider (architecture.md). Exact Prisma/SQL claim shape is fixed at implementation.
+
+### D-13 — Refund processing: synchronous API simulation
+
+- **Status:** Decided (2026-12-06)
+- **Context:** full refund processing is simulated locally (F-02); business effects are A-16; payment simulation is already a synchronous API call (D-12).
+- **Options:** (A) synchronous endpoint; (B) enqueue and worker; (C) enqueue with UI polling.
+- **Decision:** **(A).** `POST /orders/:id/refund` (exact path at implementation) with `X-Customer-Email`, owner-only. In one transaction: conditional update `paid` → `refunded` + `cancelled`, restore stock (A-16). No refund outbox and no simulated refund-provider failure in this sprint. The UI shows **Request refund** from `availableActions`.
+- **Why:** same shape as pay; the assessment asks to simulate processing, not an async PSP; a queue would add delay and code without a requirement.
+- **Trade-offs / limitations:** no “refund pending” state. Production would call a payment provider and may confirm via webhook (architecture / readiness).
