@@ -15,7 +15,7 @@ decision(s) that resolve it and the sprint that delivers it.
 | G-01   | Application runs locally                                                                                  | D-21       | S1     | wip    |
 | G-02   | No deployment, hosting or cloud provisioning required                                                     | —          | —      | n/a    |
 | G-03   | No real third-party integrations                                                                          | D-11, D-12 | S3–S4  | todo   |
-| G-04 ⚠ | Visual design is not a priority; functionality, usability and consistency across devices and screen sizes | D-17       | S5     | todo   |
+| G-04 ⚠ | Visual design is not a priority; functionality, usability and consistency across devices and screen sizes | D-17       | S5     | done   |
 | G-05   | Provided data structures may be modified or extended                                                      | A-19       | S1     | done   |
 | G-06   | Document assumptions for unclear requirements                                                             | A-xx       | S7     | todo   |
 | G-07   | Prefer reliable and maintainable over complex                                                             | D-04       | all    | todo   |
@@ -91,11 +91,11 @@ decision(s) that resolve it and the sprint that delivers it.
 
 | ID     | Requirement                             | Ref        | Sprint | Status |
 | ------ | --------------------------------------- | ---------- | ------ | ------ |
-| M-01 ⚠ | List previously created orders          | A-17       | S5     | todo   |
-| M-02   | View individual order details           | A-18       | S2, S5 | wip    |
-| M-03 ⚠ | View current order and payment statuses | A-10, D-18 | S3, S5 | wip    |
-| M-04 ⚠ | Perform available order-related actions | A-10, A-16 | S3–S5  | wip    |
-| M-05   | UI and flows freely organised           | D-17       | S5     | todo   |
+| M-01 ⚠ | List previously created orders          | A-17       | S5     | done   |
+| M-02   | View individual order details           | A-18       | S2, S5 | done   |
+| M-03 ⚠ | View current order and payment statuses | A-10, D-18 | S3, S5 | done   |
+| M-04 ⚠ | Perform available order-related actions | A-10, A-16 | S3–S5  | done   |
+| M-05   | UI and flows freely organised           | D-17       | S5     | done   |
 
 ## Deliverables (§8)
 

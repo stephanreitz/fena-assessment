@@ -43,7 +43,8 @@ Seed customers include `alice.gb@example.com` (GBP) and `declan.ie@example.com` 
 2. Enter a seed email → review totals (optional coupon, e.g. `WELCOME10` for Declan) → **Create order**.
 3. On the order page, use **Simulate successful payment** or **Simulate failed payment** (retry until the window ends).
 4. After a successful payment, use **Request refund** if you want a full refund (stock restored; coupon stays used).
-5. The page refreshes every few seconds while payment is still open (D-18).
+5. The order page refreshes every few seconds while payment is still open (D-18).
+6. Open **My orders** to see your list (newest first). Filter by payment status; use **Refresh** or leave and return to the tab to update the list (no list polling).
 
 ### Demonstrate expiry without the browser
 
@@ -58,7 +59,7 @@ Create an order and wait about a minute without paying: payment becomes `expired
 
 ### Demonstrate confirmation email retries
 
-On successful payment the API writes a row to the email outbox in the same transaction; the worker sends it. Watch the worker log for `[email] …`. To force temporary failures then success:
+On successful payment the API writes a row to the email outbox in the same transaction; the worker sends it. Watch the worker stdout for JSON lines with `"job":"dispatchPendingEmails"`. To force temporary failures then success:
 
 ```bash
 EMAIL_FAIL_TIMES=2 EMAIL_SCAN_INTERVAL_MS=2000 npm run dev
