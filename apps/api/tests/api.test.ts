@@ -85,6 +85,11 @@ describe('GET /customer', () => {
   });
 });
 
+type OrderRequestBody = {
+  items: { productId: string; quantity: number }[];
+  couponCode?: string | null;
+};
+
 describe('POST /orders/preview', () => {
   const productIdByName = async (name: string) => {
     const product = await db.product.findFirst({ where: { name } });
@@ -92,7 +97,7 @@ describe('POST /orders/preview', () => {
     return product.id;
   };
 
-  const preview = async (body: unknown, email = 'alice.gb@example.com') =>
+  const preview = (body: OrderRequestBody, email = 'alice.gb@example.com') =>
     app.inject({
       method: 'POST',
       url: '/orders/preview',
@@ -182,11 +187,7 @@ describe('POST /orders', () => {
 
   beforeAll(resetOrders);
 
-  const create = async (
-    body: unknown,
-    key: string,
-    email = 'declan.ie@example.com',
-  ) =>
+  const create = (body: OrderRequestBody, key: string, email = 'declan.ie@example.com') =>
     app.inject({
       method: 'POST',
       url: '/orders',
