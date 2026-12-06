@@ -10,6 +10,7 @@ import { customerRoutes } from './routes/customers';
 import { healthRoutes } from './routes/health';
 import { orderRoutes } from './routes/orders';
 import { productRoutes } from './routes/products';
+import { attachRequestId } from './request-id';
 
 // One error format for the whole API (D-16): { error: { code, message, details } }.
 function errorBody(code: string, message: string, details: unknown = null) {
@@ -21,6 +22,9 @@ export function buildApp({ db, logger = false }: { db: Db; logger?: boolean }) {
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+
+  // Root-level hook so every route sees X-Request-Id (D-22; avoid plugin encapsulation).
+  attachRequestId(app);
 
   app.setErrorHandler((error, request, reply) => {
     if (hasZodFastifySchemaValidationErrors(error)) {

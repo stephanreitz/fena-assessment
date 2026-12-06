@@ -55,6 +55,24 @@ export type Order = OrderPreview & {
   availableActions: ('pay_success' | 'pay_failure' | 'request_refund')[];
 };
 
+export type PaymentStatus = Order['paymentStatus'];
+
+export type OrderListItem = {
+  id: string;
+  createdAt: string;
+  totalPayableMinor: number;
+  currency: Currency;
+  orderStatus: Order['orderStatus'];
+  paymentStatus: PaymentStatus;
+};
+
+export type OrderList = {
+  orders: OrderListItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
 async function readJson<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
@@ -124,6 +142,23 @@ export async function fetchOrder(email: string, orderId: string): Promise<Order>
     headers: { 'X-Customer-Email': email },
   });
   if (response.ok) return readJson<Order>(response);
+  const body = await readJson<ApiError>(response);
+  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+}
+
+export async function fetchOrders(
+  email: string,
+  opts: { page?: number; pageSize?: number; paymentStatus?: PaymentStatus } = {},
+): Promise<OrderList> {
+  const params = new URLSearchParams();
+  if (opts.page) params.set('page', String(opts.page));
+  if (opts.pageSize) params.set('pageSize', String(opts.pageSize));
+  if (opts.paymentStatus) params.set('paymentStatus', opts.paymentStatus);
+  const query = params.toString();
+  const response = await fetch(`/api/orders${query ? `?${query}` : ''}`, {
+    headers: { 'X-Customer-Email': email },
+  });
+  if (response.ok) return readJson<OrderList>(response);
   const body = await readJson<ApiError>(response);
   throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
 }

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createOrder } from '../create-order';
 import type { Db } from '../db';
 import { errorBody, quoteErrorHttp } from '../http-errors';
+import { DEFAULT_PAGE_SIZE, listOrders, MAX_PAGE_SIZE } from '../list-orders';
 import { availableActions } from '../order-actions';
 import { MAX_ORDER_LINES, MAX_QUANTITY_PER_PRODUCT } from '../order-items';
 import { buildOrderQuote } from '../order-quote';
@@ -111,6 +112,70 @@ function serializeOrder(order: {
 }
 
 export const orderRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db }) => {
+  // Customer order list (A-17): page + optional paymentStatus, createdAt desc.
+  app.get(
+    '/orders',
+    {
+      schema: {
+        headers: identityHeader,
+        querystring: z.object({
+          page: z.coerce.number().int().min(1).default(1),
+          pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+          paymentStatus: z
+            .enum(['pending', 'failed', 'paid', 'expired', 'refunded'])
+            .optional(),
+        }),
+        response: {
+          200: z.object({
+            orders: z.array(
+              z.object({
+                id: z.uuid(),
+                createdAt: z.string().datetime(),
+                totalPayableMinor: z.number().int(),
+                currency: z.enum(['GBP', 'EUR']),
+                orderStatus: z.enum(['open', 'completed', 'cancelled']),
+                paymentStatus: z.enum(['pending', 'failed', 'paid', 'expired', 'refunded']),
+              }),
+            ),
+            page: z.number().int(),
+            pageSize: z.number().int(),
+            total: z.number().int(),
+          }),
+          400: errorSchema,
+          422: errorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await listOrders(db, {
+        email: request.headers['x-customer-email'],
+        page: request.query.page,
+        pageSize: request.query.pageSize,
+        paymentStatus: request.query.paymentStatus,
+      });
+
+      if (!result.ok) {
+        return reply
+          .status(422)
+          .send(errorBody('CUSTOMER_NOT_FOUND', 'No customer found for this email'));
+      }
+
+      return {
+        orders: result.orders.map((order) => ({
+          id: order.id,
+          createdAt: order.createdAt.toISOString(),
+          totalPayableMinor: order.totalPayableMinor,
+          currency: order.currency,
+          orderStatus: order.orderStatus,
+          paymentStatus: order.paymentStatus,
+        })),
+        page: result.page,
+        pageSize: result.pageSize,
+        total: result.total,
+      };
+    },
+  );
+
   // Review totals before create (A-02, A-18). Never reserves stock (A-06).
   app.post(
     '/orders/preview',

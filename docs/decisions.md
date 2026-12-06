@@ -45,11 +45,11 @@ reason. The questions still open live in the sprint plan.
 | A-14 | Confirmation email: content and rules                              | S4      | Decided                            |
 | A-15 | Email retry policy and permanent failure                           | S4      | Decided                            |
 | A-16 | Refund eligibility and effects                                     | S4      | Decided                            |
-| A-17 | Order list: pagination and filters (scope settled by A-01)         | S5      | Open                               |
+| A-17 | Order list: pagination and filters (scope settled by A-01)         | S5      | Decided                            |
 | A-18 | Order review: preview vs detail; price snapshot                    | S2      | Decided (see A-02 flow, steps 5–6) |
 | A-19 | Extending the provided data structures; what Orders may write      | S1      | Decided                            |
 | A-20 | Initial data (not provided in the PDF)                             | S1      | Decided                            |
-| A-21 | Explicit out-of-scope list and known limitations                   | S0 → S7 | Open                               |
+| A-21 | Explicit out-of-scope list and known limitations                   | S0 → S7 | Decided (v1; polish S7)            |
 | A-22 | UI and email language; currency formatting                         | S1      | Decided                            |
 
 ### Technical decisions
@@ -74,11 +74,11 @@ reason. The questions still open live in the sprint plan.
 | D-15  | Money and VAT implementation                                                                  | S2      | Decided                      |
 | D-16  | API conventions (identity, money, errors, idempotency); endpoints are designed in each sprint | S1      | Decided                      |
 | D-17  | Frontend stack and responsive approach                                                        | S1      | Decided                      |
-| D-18  | Keeping statuses fresh in the UI                                                              | S3 → S5 | Decided (S3; revisit list in S5) |
+| D-18  | Keeping statuses fresh in the UI                                                              | S3 → S5 | Decided                            |
 | D-19  | Test strategy and priority scenarios                                                          | S1 → S6 | Decided (v1, refined in S6)  |
 | D-20  | Tooling and CI                                                                                | S1      | Decided                      |
 | D-21  | Local run experience and seed command                                                         | S1      | Decided                      |
-| D-22  | Minimum observability                                                                         | S5      | Open                         |
+| D-22  | Minimum observability                                                                         | S5      | Decided                      |
 | D-23  | Target production architecture and diagram format                                             | S1 → S7 | Decided (draft; final in S7) |
 | D-24  | Production readiness list                                                                     | S7      | Open                         |
 | D-25  | How AI usage is recorded and reviewed                                                         | S1      | Decided                      |
@@ -548,12 +548,16 @@ reason. The questions still open live in the sprint plan.
 
 ### D-18 — Keeping order status fresh in the UI
 
-- **Status:** Decided (2026-12-06); list page behaviour may be revisited in S5.
-- **Context:** payment and expiry change the order without a full page reload (M-03); TanStack Query is already used (D-17).
-- **Options:** (A) refresh button only; (B) short polling while payable plus a refresh button; (C) SSE/WebSocket.
-- **Decision:** **(B).** On the order detail page, while `paymentStatus` is `pending` or `failed`, TanStack Query refetches on an interval of about 3–5 seconds; polling stops once the status is terminal for payment (`paid`, `expired`, or later `refunded`). A manual Refresh control remains available. No SSE or WebSocket.
-- **Why:** the customer sees expiry and a successful payment without pressing F5; the cost is a few GETs on one page; SSE would add a channel and operational complexity the assessment does not need.
-- **Trade-offs / limitations:** not instantaneous (up to one poll interval). “My orders” list refresh is left to S5 if needed.
+- **Status:** Decided (2026-12-06); list behaviour confirmed S5 (2026-12-06).
+- **Context:** payment and expiry change the order without a full page reload (M-03); TanStack Query is already used (D-17). Detail vs list need different freshness.
+- **Options (detail, S3):** (A) refresh button only; (B) short polling while payable plus a refresh button; (C) SSE/WebSocket.
+- **Options (list, S5):** (A) refresh button only; (B) refresh plus refetch on window focus / route revisit; (C) poll the list while any row on the page is `pending`/`failed`.
+- **Decision:**
+  1. **Order detail (S3):** **(B).** While `paymentStatus` is `pending` or `failed`, TanStack Query refetches about every 3–5 seconds; polling stops once payment is terminal (`paid`, `expired`, `refunded`). Manual Refresh remains.
+  2. **“My orders” list (S5):** **(B).** Manual Refresh plus refetch when the window regains focus or the user navigates back to the list. **No** list polling.
+  3. No SSE or WebSocket anywhere in this module.
+- **Why:** detail is where countdown and pay actions matter, so light polling is worth it; the list is overview-only and polling every page would multiply GETs for little gain; focus/route refetch covers “I paid in another tab / came back”.
+- **Trade-offs / limitations:** list can stay stale until focus, navigation, or Refresh (accepted). Not instantaneous on detail (up to one poll interval).
 
 ### A-14 — Confirmation email content and rules
 
@@ -614,3 +618,59 @@ reason. The questions still open live in the sprint plan.
 - **Decision:** **(A).** `POST /orders/:id/refund` (exact path at implementation) with `X-Customer-Email`, owner-only. In one transaction: conditional update `paid` → `refunded` + `cancelled`, restore stock (A-16). No refund outbox and no simulated refund-provider failure in this sprint. The UI shows **Request refund** from `availableActions`.
 - **Why:** same shape as pay; the assessment asks to simulate processing, not an async PSP; a queue would add delay and code without a requirement.
 - **Trade-offs / limitations:** no “refund pending” state. Production would call a payment provider and may confirm via webhook (architecture / readiness).
+
+### D-22 — Minimum observability
+
+- **Status:** Decided (2026-12-06)
+- **Context:** multiple instances, restarts and temporary failures must be operable without attaching a debugger (I-05, I-07); structured logs were already a reason for Fastify (D-06); a health route already exists from S1.
+- **Options:** separate `/live` vs `/ready`; plain console vs structured JSON; no correlation vs `X-Request-Id`; full metrics/APM stack vs none locally.
+- **Decision:**
+  1. **Health:** keep a single **`GET /health`** that checks the database (`SELECT 1`) and returns 200 `{ status: "ok" }` or 503 `{ status: "unavailable" }`. No separate live/ready split in this sprint.
+  2. **API logs:** Fastify **Pino** JSON; include useful business fields on order flows where practical (`orderId`, outcome); do not log secrets or full card data (none exist here). Customer email may appear as the identity header value already used by the API — treat as operational identity, not dump PII beyond that.
+  3. **Correlation:** accept or generate **`X-Request-Id`** per HTTP request; echo it on the response; attach it to request logs.
+  4. **Worker logs:** same Pino style for jobs (`expireUnpaidOrders`, `dispatchPendingEmails`), with `job` and `orderId` (or batch counts) so failures are visible without going through the API.
+  5. **Metrics / APM / OpenTelemetry:** **out of local scope**; noted for production in architecture (D-23).
+- **Why:** answers “is this instance fit for traffic?” and “can I follow one order in the logs?” with the least new machinery; health and Pino are already in place.
+- **Trade-offs / limitations:** no dashboards or traces locally; log volume is stdout only. Redaction policy stays light (no payment PAN to redact).
+
+### A-17 — Order list: pagination, filters, sort
+
+- **Status:** Decided (2026-12-06)
+- **Context:** “My orders” lists the identified customer’s orders (M-01; identity and scope already in A-01 / D-16). Pagination and filters were deferred to S5.
+- **Options:** no pagination vs offset vs cursor; no filter vs `orderStatus` vs `paymentStatus` vs both; fixed vs multi-field sort.
+- **Decision:**
+  1. **Offset pagination:** query params `page` (1-based) and `pageSize` (default **10**, max **50**); response includes total count (or equivalent) so the UI can page.
+  2. **Optional filter** by `paymentStatus` only (e.g. pending / paid / expired / failed / refunded).
+  3. **Sort** fixed: `createdAt` descending.
+  4. Identity: **`X-Customer-Email`** (same as other customer-scoped routes).
+  5. List payload (per row): `id`, `createdAt`, `totalPayableMinor`, `currency`, `orderStatus`, `paymentStatus` — enough for the list UI; detail remains the order page.
+- **Why:** covers the requirement without a query-builder or multi-sort UI; payment status is what the customer cares about while waiting to pay or after refund; offset is enough at demo catalogue size.
+- **Trade-offs / limitations:** no `orderStatus` filter and no cursor pagination (deep pages can drift under concurrent inserts — irrelevant here). List refresh behaviour is D-18 (S5 revisit).
+
+### A-21 — Out of scope and known limitations (v1)
+
+- **Status:** Decided (2026-12-06); public wording polished in S7 with the documentation pass (D-01).
+- **Context:** G-08 / DL-05 ask for explicit limitations and priorities; items were scattered across trade-offs. S5 consolidates a working list; S7 shortens what the evaluator sees.
+- **Options:** keep only PDF “out of scope” lines vs also list our accepted simplifications; invent extra product features as scope vs stay honest about gaps.
+- **Decision — out of scope:**
+  - Registration, authentication, access management (B-04).
+  - Customer and product management / CRUD (B-04).
+  - Partial refunds (F-03).
+  - Shipping, tracking, `shipped` / `delivered` statuses.
+  - Reduced / zero / exempt VAT; VAT-inclusive catalogue prices.
+  - Real payment gateway and real email service provider.
+  - CDN, load balancer, APM / metrics stack locally (production diagram only).
+- **Decision — known limitations (accepted):**
+  - Email identifies but does not authenticate; knowing an email allows acting as that customer (A-01).
+  - Email lookup can enumerate whether an address is a customer.
+  - No cart-level stock reservation (contention only at create).
+  - Expiry may lag by up to one worker scan interval (D-10).
+  - “My orders” list may stay stale until focus, navigation, or Refresh (D-18).
+  - No refund confirmation email; no payment-attempt history (A-14, A-11).
+  - Coupons: single-use assumption; refund keeps `usedAt` (A-07, A-16).
+  - Refund does not adjust `completedOrdersCount` (A-13 / A-16).
+  - Pay and refund are synchronous simulations (no provider webhooks) (D-12, D-13).
+  - Outbox + DB poll instead of a broker; email delivery simulated (D-09, D-11).
+  - No browser end-to-end test suite (D-19).
+- **Why:** one place to point evaluators and ourselves; matches what we already chose rather than expanding scope.
+- **Trade-offs / limitations:** this entry is the source list; S7 still decides which docs are shared vs summarised vs kept private so the delivery is not prolix (see todo / S7 doc review).
