@@ -1,4 +1,5 @@
 export type Currency = 'GBP' | 'EUR';
+export type Country = 'GB' | 'IE';
 
 export type Product = {
   id: string;
@@ -11,9 +12,118 @@ export type Product = {
   allowSellingWhenOutOfStock: boolean;
 };
 
+export type ApiError = {
+  error: { code: string; message: string; details: unknown };
+};
+
+export type CustomerIdentity = {
+  orderCurrency: Currency;
+  deliveryCountry: Country;
+};
+
+export type OrderLine = {
+  productId: string;
+  productName: string;
+  category: 'furniture' | 'electronics' | null;
+  unitPriceMinor: number;
+  quantity: number;
+  lineNetMinor: number;
+  discountMinor: number;
+  lineAfterDiscountMinor: number;
+  vatMinor: number;
+};
+
+export type OrderPreview = {
+  currency: Currency;
+  deliveryCountry: Country;
+  vatRatePercent: number;
+  couponCode: string | null;
+  couponDiscountPercentage: number | null;
+  items: OrderLine[];
+  subtotalMinor: number;
+  discountTotalMinor: number;
+  vatTotalMinor: number;
+  totalPayableMinor: number;
+};
+
+export type Order = OrderPreview & {
+  id: string;
+  orderStatus: 'open' | 'completed' | 'cancelled';
+  paymentStatus: 'pending' | 'failed' | 'paid' | 'expired' | 'refunded';
+  createdAt: string;
+  expiresAt: string;
+  availableActions: ('pay_success' | 'pay_failure' | 'request_refund')[];
+};
+
+async function readJson<T>(response: Response): Promise<T> {
+  return (await response.json()) as T;
+}
+
 export async function fetchProducts(currency: Currency): Promise<Product[]> {
   const response = await fetch(`/api/products?currency=${currency}`);
   if (!response.ok) throw new Error('Could not load the products.');
-  const body = (await response.json()) as { products: Product[] };
+  const body = await readJson<{ products: Product[] }>(response);
   return body.products;
+}
+
+export async function identifyCustomer(email: string): Promise<CustomerIdentity> {
+  const response = await fetch('/api/customer', {
+    headers: { 'X-Customer-Email': email },
+  });
+  if (response.ok) return readJson<CustomerIdentity>(response);
+  const body = await readJson<ApiError>(response);
+  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+}
+
+export async function previewOrder(input: {
+  email: string;
+  items: { productId: string; quantity: number }[];
+  couponCode?: string | null;
+}): Promise<OrderPreview> {
+  const response = await fetch('/api/orders/preview', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Customer-Email': input.email,
+    },
+    body: JSON.stringify({
+      items: input.items,
+      couponCode: input.couponCode || null,
+    }),
+  });
+  if (response.ok) return readJson<OrderPreview>(response);
+  const body = await readJson<ApiError>(response);
+  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+}
+
+export async function createOrder(input: {
+  email: string;
+  items: { productId: string; quantity: number }[];
+  couponCode?: string | null;
+  idempotencyKey: string;
+}): Promise<Order> {
+  const response = await fetch('/api/orders', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Customer-Email': input.email,
+      'Idempotency-Key': input.idempotencyKey,
+    },
+    body: JSON.stringify({
+      items: input.items,
+      couponCode: input.couponCode || null,
+    }),
+  });
+  if (response.ok) return readJson<Order>(response);
+  const body = await readJson<ApiError>(response);
+  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+}
+
+export async function fetchOrder(email: string, orderId: string): Promise<Order> {
+  const response = await fetch(`/api/orders/${orderId}`, {
+    headers: { 'X-Customer-Email': email },
+  });
+  if (response.ok) return readJson<Order>(response);
+  const body = await readJson<ApiError>(response);
+  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
 }

@@ -25,7 +25,7 @@ function renderCatalogue(response: { ok: boolean; body: unknown }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <Catalogue currency="EUR" />
+      <Catalogue currency="EUR" onAddToCart={() => undefined} />
     </QueryClientProvider>,
   );
 }

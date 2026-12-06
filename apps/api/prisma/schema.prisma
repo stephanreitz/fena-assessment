@@ -1,5 +1,5 @@
 // Data model. Customer, DiscountCoupon and Product mirror the provided
-// structures (assessment §6.1 and §6.2). Orders tables are added in later sprints.
+// structures (assessment §6.1 and §6.2). Order tables belong to the Orders module.
 // The database URL lives in prisma.config.ts (Prisma 7).
 
 generator client {
@@ -26,6 +26,20 @@ enum Category {
   electronics
 }
 
+enum PaymentStatus {
+  pending
+  failed
+  paid
+  expired
+  refunded
+}
+
+enum OrderStatus {
+  open
+  completed
+  cancelled
+}
+
 model Customer {
   id                   String           @id @default(uuid()) @db.Uuid
   name                 String
@@ -36,6 +50,8 @@ model Customer {
   completedOrdersCount Int              @default(0)
   abandonedOrdersCount Int              @default(0)
   discountCoupons      DiscountCoupon[]
+  orders               Order[]
+  idempotencyRecords   IdempotencyRecord[]
 }
 
 model DiscountCoupon {
@@ -47,19 +63,81 @@ model DiscountCoupon {
   discountPercentage Int
   // null = valid for any product.
   category           Category?
+  // Set when an order is created with this coupon (A-07); distinct from calendar expiry.
+  usedAt             DateTime?
+  orders             Order[]
 
   @@unique([customerId, code])
 }
 
 model Product {
-  id                         String    @id @default(uuid()) @db.Uuid
+  id                         String      @id @default(uuid()) @db.Uuid
   name                       String
   shortDescription           String
   inStock                    Int
-  allowSellingWhenOutOfStock Boolean   @default(false)
+  allowSellingWhenOutOfStock Boolean     @default(false)
   // null = uncategorised: no category coupon applies to it.
   category                   Category?
   // PriceList, flattened. Minor units (pence/cents), excluding VAT; each one optional.
   gbpMinor                   Int?
   eurMinor                   Int?
+  orderItems                 OrderItem[]
+}
+
+model Order {
+  id                         String              @id @default(uuid()) @db.Uuid
+  customerId                 String              @db.Uuid
+  customer                   Customer            @relation(fields: [customerId], references: [id])
+  orderStatus                OrderStatus
+  paymentStatus              PaymentStatus
+  // Snapshots at creation (A-18); not read live from Customer.
+  currency                   Currency
+  deliveryCountry            Country
+  vatRatePercent             Int
+  couponId                   String?             @db.Uuid
+  coupon                     DiscountCoupon?     @relation(fields: [couponId], references: [id])
+  couponCode                 String?
+  couponDiscountPercentage   Int?
+  subtotalMinor              Int
+  discountTotalMinor         Int
+  vatTotalMinor              Int
+  totalPayableMinor          Int
+  createdAt                  DateTime            @default(now())
+  // Payment window end (countdown + S3 expiry); set at creation from ORDER_EXPIRY_MINUTES.
+  expiresAt                  DateTime
+  items                      OrderItem[]
+  idempotencyRecord          IdempotencyRecord?
+
+  @@index([customerId, createdAt])
+  @@index([paymentStatus, expiresAt])
+}
+
+model OrderItem {
+  id                     String    @id @default(uuid()) @db.Uuid
+  orderId                String    @db.Uuid
+  order                  Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId              String    @db.Uuid
+  product                Product   @relation(fields: [productId], references: [id])
+  // Snapshots (A-18).
+  productName            String
+  category               Category?
+  unitPriceMinor         Int
+  quantity               Int
+  lineNetMinor           Int
+  discountMinor          Int
+  lineAfterDiscountMinor Int
+  vatMinor               Int
+}
+
+// Create-order idempotency (D-14, D-16): same customer + key returns the same order.
+model IdempotencyRecord {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @db.Uuid
+  customer   Customer @relation(fields: [customerId], references: [id])
+  key        String
+  orderId    String   @unique @db.Uuid
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([customerId, key])
 }

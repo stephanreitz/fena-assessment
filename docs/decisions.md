@@ -32,13 +32,13 @@ reason. The questions still open live in the sprint plan.
 | A-01 | Who uses the UI; identification by email without authentication    | S1      | Decided                            |
 | A-02 | Browsing the catalogue before the customer (and currency) is known | S1      | Decided                            |
 | A-03 | Source of delivery country, currency and VAT (customer record)     | S1      | Decided                            |
-| A-04 | VAT rates for GB and IE                                            | S2      | Open                               |
+| A-04 | VAT rates for GB and IE                                            | S2      | Decided                            |
 | A-05 | Product without a price in the customer's currency                 | S1      | Decided                            |
-| A-06 | Stock: when reserved/released; selling out of stock                | S2      | Open                               |
-| A-07 | Coupon eligibility rules                                           | S2      | Open                               |
-| A-08 | Discount calculation, order of discount and VAT, rounding          | S2      | Open                               |
-| A-09 | Quantities, line items, duplicates, limits                         | S2      | Open                               |
-| A-10 | Order and payment statuses (state machines)                        | S2      | Open                               |
+| A-06 | Stock: when reserved/released; selling out of stock                | S2      | Decided                            |
+| A-07 | Coupon eligibility rules                                           | S2      | Decided                            |
+| A-08 | Discount calculation, order of discount and VAT, rounding          | S2      | Decided                            |
+| A-09 | Quantities, line items, duplicates, limits                         | S2      | Decided                            |
+| A-10 | Order and payment statuses (state machines)                        | S2      | Decided                            |
 | A-11 | Failed payment attempt: retry, history                             | S3      | Open                               |
 | A-12 | Expiration: effects and boundaries                                 | S3      | Open                               |
 | A-13 | `completedOrdersCount` / `abandonedOrdersCount` semantics          | S3      | Open                               |
@@ -70,8 +70,8 @@ reason. The questions still open live in the sprint plan.
 | D-11  | Email delivery: outbox, retries, simulated provider                                           | S4      | Open                         |
 | D-12  | Payment simulation design                                                                     | S3      | Open                         |
 | D-13  | Refund processing simulation                                                                  | S4      | Open                         |
-| D-14  | Concurrency and consistency (stock, status transitions)                                       | S2      | Open                         |
-| D-15  | Money and VAT implementation                                                                  | S2      | Open                         |
+| D-14  | Concurrency and consistency (stock, status transitions)                                       | S2      | Decided                      |
+| D-15  | Money and VAT implementation                                                                  | S2      | Decided                      |
 | D-16  | API conventions (identity, money, errors, idempotency); endpoints are designed in each sprint | S1      | Decided                      |
 | D-17  | Frontend stack and responsive approach                                                        | S1      | Decided                      |
 | D-18  | Keeping statuses fresh in the UI                                                              | S3 → S5 | Open                         |
@@ -366,7 +366,7 @@ reason. The questions still open live in the sprint plan.
   6. "Create order" (**decided 2026-12-04**): the client sends only the email, the products with quantities, the coupon code and an idempotency key, never amounts. The server recomputes everything and revalidates email, products, quantities, stock, coupon and prices. The button is disabled after the click and the idempotency key makes a repeated request return the same order. If validation fails (for example stock ran out) the customer sees a clear message and returns to the cart or review. On success the server stores the prices, VAT and discount in the order (snapshot) under a non-sequential id (UUID), and the customer is taken to the order page. The client does **not** send the total it saw, so a price changing between review and creation is not detected: a known, accepted limitation (the interval is seconds and product management is out of scope).
   7. Order page and "My orders" (**decided 2026-12-04**). The order page opens right after creation and is reachable by id. It shows the order status and the payment status separately; the items and amounts stored in the order (quantities, discount, VAT, total); while the payment is pending, a countdown to the 10-minute expiry and the buttons "simulate successful payment" and "simulate failed payment"; once paid, "request refund". The available actions are returned by the API for the order's current state, so the rules stay in the server and the UI only renders what it receives. "My orders" lists the identified customer's orders (date, total, order status, payment status), each linking to its order page; if the browser has no identified customer it first asks for the email, using the checkout identification step. Pagination and filters: S5 (A-17). _Pending: state names (A-10, S2); confirm in S3 that the 10 minutes start at order creation, not at the cart (A-12); behaviour after a failed payment (A-11); how the page refreshes the status (D-18)._
   - The server revalidates everything when the order is created (email, stock, coupon, prices); the email lookup in step 4 is only for UX. Order ids are non-sequential (UUID), since there is no login.
-  - The cart shows only an estimated subtotal excluding VAT because VAT depends on the delivery country and coupons belong to the customer, both unknown before step 4. _Pending: validate this reading of "review taxes and total" and the VAT rules in S2 (A-04, A-08, D-15)._
+  - The cart shows only an estimated subtotal excluding VAT because VAT depends on the delivery country and coupons belong to the customer, both unknown before step 4. **Confirmed 2026-12-06 (O-07):** cart = items, quantities and estimated subtotal excluding VAT only; review (after email) = discount, VAT (rate and amount) and total payable from the preview endpoint. A-04, A-08 and D-15 supply the rates and the calculation.
   - Orders list scope: the orders of the identified customer (A-01); pagination and filters in S5 (A-17).
 - **Why:** it keeps browsing frictionless, still guarantees a correct and transparent final price, and the alert makes the change explicit instead of surprising.
 - **Trade-offs / limitations:**
@@ -374,3 +374,115 @@ reason. The questions still open live in the sprint plan.
   - Validating an email before an order exposes whether it exists (user enumeration). This follows from the assessment's model: authentication is explicitly out of scope (B-04) and the customer is identified only by the email typed at order time (O-02, O-03). The lookup returns just currency and country, not customer data. Listed as a known limitation; with real authentication this endpoint would not exist (the customer and currency would come from the session) and the currency-change alert would only apply to anonymous browsing.
   - Selector default currency: **EUR** (decided 2026-12-03; reason to be confirmed by the author).
   - Open follow-up: what the catalogue shows for products priced in only one currency (A-05).
+
+### A-09 — Quantities, duplicate products and order size
+
+- **Status:** Decided (2026-12-05)
+- **Context:** orders contain "one or more products in different quantities" (O-01) but the assessment sets no limits; the server must say what it accepts.
+- **Options:** quantity as any number, or a whole number from 1 up to a maximum; duplicate products rejected or merged; unlimited or capped number of lines.
+- **Decision:**
+  1. A quantity is a **whole number from 1 to 99** per product.
+  2. If the same product appears more than once in a request, the server **adds the quantities** (and applies the 99 limit to the sum); stock and price are checked on the merged line.
+  3. An order has **at most 50 lines** (distinct products).
+  4. The limits are constants checked by the server (the authority); the web app uses the same values to guide the customer. Violations are `400` validation errors (D-16).
+- **Why:** products are physical units, so zero, negative or fractional quantities make no sense (a negative quantity could even turn into credit); a maximum guards against typing mistakes (9999) and against one order draining the whole stock; merging duplicates gives the result the customer wants without an error that means nothing to someone calling the API directly (the web cart already groups by product); the line cap keeps the pricing work and the confirmation email bounded.
+- **Trade-offs / limitations:** 99 and 50 are assumptions, not part of the assessment, and are easy to change (one constant each). There is no limit per customer or per day: that is rate limiting, listed under production readiness.
+
+### A-07 — Coupon eligibility rules
+
+- **Status:** Decided (2026-12-05)
+- **Context:** customers "should be able to apply an eligible discount coupon" (O-04). The structure (§6.1) gives `code`, `expired`, `discountPercentage` and `category` (`furniture` / `electronics` / `null`), but not what "eligible" means, whether a coupon can be reused, or what happens with an invalid code. The review screen asks the customer to type a code (A-02 step 5).
+- **Options:** coupons belonging to any customer or only to the one placing the order; expired coupons accepted or rejected; category matching vs. a flat discount; one or several coupons per order; reusable vs. single-use; case-sensitive vs. case-insensitive codes; on an invalid code, create the order without the discount or reject the request.
+- **Decision:**
+  1. The coupon must **belong to the customer** identified by the email (coupons live on that customer's `discountCoupons`).
+  2. An **expired** coupon is rejected.
+  3. **Category:** a coupon with a category only applies when at least one cart item has that category; `category: null` applies to every item. How much is discounted is A-08.
+  4. **One coupon per order.**
+  5. **Single use:** once the order is created with that coupon, it cannot be used again. The structure has no "used" field; Orders adds a `usedAt` timestamp on `DiscountCoupon` (nullable). `expired` stays for calendar expiry; `usedAt` means it was consumed. Refunds do **not** restore the coupon (A-16 stays free to refine this).
+  6. Codes are compared **case-insensitively** (stored and matched in upper case after trim).
+  7. An invalid or ineligible code **rejects** the preview and the order creation with a clear error (`COUPON_NOT_FOUND`, `COUPON_EXPIRED`, `COUPON_ALREADY_USED`, `COUPON_CATEGORY_MISMATCH`, …). The order is not created without the discount. On the review screen the error is shown and **the totals stay unchanged until the code is valid or the field is cleared**.
+- **Why:** the rules follow the provided structure and the singular "a coupon" in the assessment; typing a code is intentional, so silently dropping it would surprise the customer with a full-price order; `usedAt` keeps "expired" and "already used" distinct and readable in the schema; the same rule for preview and creation keeps the amounts the customer saw trustworthy.
+- **Trade-offs / limitations:** no global coupons shared across customers; single-use is an assumption (the PDF is silent); there is no usage history beyond `usedAt`. The discount × VAT order and rounding are decided in A-08.
+
+### A-08 — Discount base, order with VAT, and rounding
+
+- **Status:** Decided (2026-12-05)
+- **Context:** the customer reviews discounts, taxes and the total payable (O-07). Prices are stored in minor units excluding VAT (B-08, A-22). Coupon eligibility is A-07; the country rates themselves are A-04. The assessment does not say which items the discount hits, whether VAT is taken before or after the discount, or how fractional cents are handled.
+- **Options:** discount on category items only vs. on the whole order once any item matches; discount before VAT vs. VAT before discount; round per line vs. only on the order total; half-up vs. other rounding conventions.
+- **Decision:**
+  1. **Discount base:** the percentage applies only to lines whose product category matches the coupon; a `null` category coupon applies to every line. Other lines get zero discount.
+  2. **Order:** for each line, `lineNet = priceMinor × quantity` (still excluding VAT). Then discount on that net, then VAT on the amount after discount.
+  3. **Rounding:** after every percentage (discount and VAT), round **per line** to the nearest integer minor unit; halves round **away from zero** (half up for positive amounts). Order totals are the sums of the per-line figures: sum of `lineNet`, sum of discounts, sum of VAT, and `totalPayable = sum(lineAfterDiscount) + sum(lineVat)`.
+  4. The same pure functions compute the preview and the order creation (D-15 will pin the code shape).
+- **Why:**
+  - Category-only discount matches a sofa coupon not cutting headphone prices (A-07).
+  - Discount before VAT matches usual UK/IE retail practice and the fact that catalogue prices already exclude VAT: tax is due on what the customer pays for the goods.
+  - **Why round at all:** percentages (`× rate / 100`) often produce a fraction of a penny/cent. Floating-point (`0.1 + 0.2`) can store that fraction inexactly, so the UI, the email and the database disagree by one cent. Rounding back to an integer minor unit after each percentage keeps every stored and displayed amount exact and makes line sums match the order total.
+  - Per-line rounding (instead of only at the end) keeps each line's discount and VAT explainable on the order detail and in the confirmation email.
+- **Trade-offs / limitations:** half-up is an assumption (real ledgers sometimes use other modes); no "VAT-inclusive" prices (out of the provided model); no shipping discount (no shipping in this module). Rates and their source remain A-04.
+
+### A-10 — Order and payment status machines
+
+- **Status:** Decided (2026-12-06)
+- **Context:** the UI must show current order and payment statuses and available actions (M-03, M-04). Payment has an `expired` status after 10 minutes (P-02). Success/failure of payment are simulated (P-01); a full refund applies to a paid order (F-01). The order page already treats order status and payment status as separate (A-02).
+- **Options:** a single combined status vs. two fields; failed payment ends the order vs. allows retry until expiry; refund only changes payment vs. also cancels the order.
+- **Decision:** two independent fields, English single-word values.
+  - **`paymentStatus`:** `pending` → (`failed` ↔ retry) → `paid` → `refunded`; or `pending`/`failed` → `expired`. `failed` is not terminal: the customer may try again until expiry (aligns with A-06: failed payment does not release stock).
+  - **`orderStatus`:** `open` while payment is `pending` or `failed`; `completed` when payment becomes `paid`; `cancelled` when payment becomes `expired` or `refunded`.
+  - **Transitions:** create → `open` + `pending`; pay success → `paid` + `completed`; pay failure → `failed` (order stays `open`); expire (only from `pending`/`failed`, conditional update D-14) → `expired` + `cancelled`; refund (only from `paid`) → `refunded` + `cancelled`.
+  - **`availableActions`:** while `open` and `pending`/`failed`: `pay_success`, `pay_failure`; while `completed` and `paid`: `request_refund`; otherwise none.
+- **Why:** two fields match the assessment's separate wording for order and payment; naming `expired` as required; retry-after-failure avoids trapping the customer for a mistyped simulation within the 10 minutes; cancelling the order on expiry or refund keeps a simple shop-facing lifecycle without shipping states.
+- **Trade-offs / limitations:** no `shipped`/`delivered` (out of scope). Counter rules (`completedOrdersCount` / `abandonedOrdersCount`) use these transitions in A-13 (S3). A-11 may still detail payment attempt history; it does not reopen “retry until expiry”.
+
+### D-14 — Concurrency: conditional stock updates, transactions, idempotent create
+
+- **Status:** Decided (2026-12-06)
+- **Context:** several customers and API instances may act at once (I-01, I-04). A-06 reserves stock on order creation. Two clients can request the last unit in the same moment; a double click can send two create requests. Status races (payment vs expiry) in S3 need the same pattern.
+- **Options:** read-then-write in application code vs. a conditional SQL/`updateMany`; separate writes vs. one transaction; UI-only debounce vs. `Idempotency-Key` (D-16); raw SQL vs. Prisma `updateMany` with affected-row count.
+- **Decision:**
+  1. Stock changes use a **conditional `updateMany`**: decrement only when `inStock >= quantity` if `allowSellingWhenOutOfStock` is false; if the flag is true, decrement without that guard (A-06). If the affected count is `0`, respond `409` / `INSUFFICIENT_STOCK` (lost race or genuinely insufficient).
+  2. Order creation (order row, lines, stock decrements, coupon `usedAt`) runs in **one database transaction**; any failure rolls everything back.
+  3. Create requires an **`Idempotency-Key`** (D-16): the same key from the same customer returns the same order instead of creating a second one. The UI also disables the button after click.
+  4. The same “update only if current state allows” pattern is the standard for later **status transitions** (payment vs expiry in S3).
+- **Why:** a WHERE condition is a simple compare-and-swap in PostgreSQL and avoids both clients reading `1` and writing `0`; one transaction prevents half-created orders; idempotency handles double submit without inventing a new mechanism; Prisma’s conditional `updateMany` is enough (D-07b), so no extra locking API for S2.
+- **Trade-offs / limitations:** no cart-level soft reservation (contention only at create, accepted in A-02/A-06). Very high write contention on one product still serialises on that row; fine for this catalogue.
+
+### A-06 — When stock is reserved and released; selling out of stock
+
+- **Status:** Decided (2026-12-06)
+- **Context:** products expose `inStock` and `allowSellingWhenOutOfStock` (§6.2). Orders may update `inStock` (A-19). The cart does not reserve stock (A-02). The assessment does not say when stock decreases or what the flag allows. Payment can stay pending for up to 10 minutes (P-02).
+- **Options:** reserve on order creation vs. only on successful payment; release on expiry / failed payment / refund; when the flag is false, reject insufficient stock; when the flag is true, allow the sale and either drive `inStock` negative or leave it at 0.
+- **Decision:**
+  1. **Reserve on order creation:** in the same transaction as creating the order, `inStock -= quantity` for each line (atomic conditional update; D-14).
+  2. **Release** by adding the quantity back: on **payment expiry** and on a **full refund**. A **failed payment attempt does not release** stock while the order can still be paid within the 10 minutes (A-11 may refine “failed payment ends the order”; if it does, release then too).
+  3. **`allowSellingWhenOutOfStock = false`:** creation is rejected with `409` / `INSUFFICIENT_STOCK` when `inStock < quantity`.
+  4. **`allowSellingWhenOutOfStock = true`:** creation is allowed even when stock is zero or too low; **`inStock` may become negative** (same decrement). That records backorder quantity without a separate table.
+  5. **Preview / review** only checks availability; it never changes `inStock`. Reservation happens only at creation.
+- **Why:** reserving at creation prevents two customers from paying for the last unit during the payment window; releasing on expiry and refund keeps stock aligned with orders that did not stick or were undone; the flag name implies selling without stock is sometimes allowed, and a negative `inStock` is the simplest way to show how many units are owed; preview must not lock stock for browsers that never confirm.
+- **Trade-offs / limitations:** between cart and create, another customer may take the item (create fails with a clear message, A-02). Negative stock is a simplification (no backorder status or restock date). Failed-payment release depends on A-11.
+
+### A-04 — Standard VAT rates for GB and IE
+
+- **Status:** Decided (2026-12-05)
+- **Context:** all products use the standard VAT rate of the order's delivery country (O-06). The country comes from the customer record (A-03). The assessment does not state the percentages; they must be researched and cited.
+- **Options:** invent rates; use commonly quoted figures without a source; use the current official government rates with a dated citation.
+- **Decision:**
+  - **United Kingdom (GB): 20%** — [GOV.UK, VAT rates](https://www.gov.uk/vat-rates) (“The standard VAT rate is 20%”). Consulted 2026-12-05.
+  - **Ireland (IE): 23%** — [Revenue, Current VAT rates](https://www.revenue.ie/en/vat/vat-rates/search-vat-rates/current-vat-rates.aspx) (standard rate 23%, effective 1 January 2026 and earlier years at 23% except a temporary 21% period). Explanation: [Standard rate of VAT](https://www.revenue.ie/en/vat/vat-rates/what-are-vat-rates/standard-rate-vat.aspx). Consulted 2026-12-05.
+  - The rates live in the typed constant from D-15 (`{ GB: 20, IE: 23 }`). Reduced, zero and exempt rates are out of scope (O-06: standard rate only).
+- **Why:** the assessment asks for the standard rate of the delivery country and for documented assumptions; official government pages are the appropriate source; furniture and electronics in our catalogue fall under the standard rate on those pages.
+- **Trade-offs / limitations:** rates can change; the citation date is recorded and old orders keep the rate snapshotted on the order (A-18). No product-level rate overrides.
+
+### D-15 — Money and VAT in code: pure functions, integers, no money library
+
+- **Status:** Decided (2026-12-05)
+- **Context:** A-08 defines the pricing rules; preview and order creation must share them (A-02, A-18); business rules for money are developed Red/Green (D-02, D-19). The code needs a place for those rules without floating-point surprises.
+- **Options:** pricing logic inside routes or Prisma vs. a pure module; a money library (dinero.js, big.js, …) vs. plain integers; `number` vs. `BigInt`; VAT rates as code constants vs. a database table.
+- **Decision:**
+  1. All pricing lives in **pure functions** (for example `pricing.ts`): plain inputs in, result out; no database, HTTP or clock.
+  2. **No money library.** Integer minor units plus A-08's rounding are enough.
+  3. Amounts are JavaScript **`number` integers** (arithmetic stays in integers; `Math.round` only at the A-08 rounding step).
+  4. VAT rates sit in a **typed constant** keyed by country (for example `{ GB: 20, IE: 23 }`); A-04 fills the final percentages and the source citation.
+  5. Those pure functions are the **Red/Green** surface for the S2 money scenarios; HTTP tests only check that the routes call them and persist the snapshot.
+- **Why:** one module keeps preview, creation and tests identical; a library would add dependency and hide a short rule the evaluator should read; catalogue totals fit safely in `number`; two countries changing rarely do not justify a rates table.
+- **Trade-offs / limitations:** `number` is exact only up to 2⁵³ − 1 (irrelevant for this catalogue); changing a rate later is a code change (old orders keep their snapshot). A-04 still confirms the percentages and the official source.

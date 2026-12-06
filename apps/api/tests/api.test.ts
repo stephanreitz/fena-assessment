@@ -55,6 +55,290 @@ describe('GET /products', () => {
   });
 });
 
+describe('GET /customer', () => {
+  const identify = (email?: string) =>
+    app.inject({
+      method: 'GET',
+      url: '/customer',
+      headers: email === undefined ? {} : { 'x-customer-email': email },
+    });
+
+  it('returns currency and country for a known email (A-02)', async () => {
+    const response = await identify('Alice.GB@example.com');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      orderCurrency: 'GBP',
+      deliveryCountry: 'GB',
+    });
+  });
+
+  it('rejects an unknown email with CUSTOMER_NOT_FOUND (O-03)', async () => {
+    const response = await identify('nobody@example.com');
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({ error: { code: 'CUSTOMER_NOT_FOUND' } });
+  });
+
+  it('rejects a missing identity header with VALIDATION_ERROR', async () => {
+    const response = await identify();
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+  });
+});
+
+type OrderRequestBody = {
+  items: { productId: string; quantity: number }[];
+  couponCode?: string | null;
+};
+
+describe('POST /orders/preview', () => {
+  const productIdByName = async (name: string) => {
+    const product = await db.product.findFirst({ where: { name } });
+    if (!product) throw new Error(`missing seed product ${name}`);
+    return product.id;
+  };
+
+  const preview = (body: OrderRequestBody, email = 'alice.gb@example.com') =>
+    app.inject({
+      method: 'POST',
+      url: '/orders/preview',
+      headers: {
+        'x-customer-email': email,
+        'content-type': 'application/json',
+      },
+      payload: body,
+    });
+
+  it('returns priced lines with GB VAT and a furniture coupon (A-08, A-07)', async () => {
+    const sofa = await productIdByName('Linen Sofa');
+    const headphones = await productIdByName('Wireless Headphones');
+    const response = await preview({
+      items: [
+        { productId: sofa, quantity: 1 },
+        { productId: headphones, quantity: 1 },
+      ],
+      couponCode: 'sofa20',
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body).toMatchObject({
+      currency: 'GBP',
+      deliveryCountry: 'GB',
+      vatRatePercent: 20,
+      couponCode: 'SOFA20',
+      couponDiscountPercentage: 20,
+      subtotalMinor: 102800,
+      discountTotalMinor: 17980,
+      vatTotalMinor: 16964,
+      totalPayableMinor: 101784,
+    });
+    expect(body.items).toHaveLength(2);
+  });
+
+  it('rejects an expired coupon without changing totals path (A-07)', async () => {
+    const mug = await productIdByName('Ceramic Mug Set');
+    const response = await preview({
+      items: [{ productId: mug, quantity: 1 }],
+      couponCode: 'OLD15',
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({ error: { code: 'COUPON_EXPIRED' } });
+  });
+
+  it('rejects insufficient stock when selling out of stock is not allowed (A-06)', async () => {
+    const armchair = await productIdByName('Limited Edition Armchair');
+    const response = await preview({
+      items: [{ productId: armchair, quantity: 1 }],
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'INSUFFICIENT_STOCK' } });
+  });
+
+  it('allows preview of a zero-stock product when selling out of stock is allowed', async () => {
+    const monitor = await productIdByName('Pre-order Monitor');
+    const response = await preview({
+      items: [{ productId: monitor, quantity: 1 }],
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().totalPayableMinor).toBe(29880);
+  });
+});
+
+describe('POST /orders', () => {
+  const productIdByName = async (name: string) => {
+    const product = await db.product.findFirst({ where: { name } });
+    if (!product) throw new Error(`missing seed product ${name}`);
+    return product.id;
+  };
+
+  const resetOrders = async () => {
+    await db.idempotencyRecord.deleteMany();
+    await db.orderItem.deleteMany();
+    await db.order.deleteMany();
+    await db.discountCoupon.updateMany({ data: { usedAt: null } });
+    await db.product.updateMany({
+      where: { name: 'Ceramic Mug Set' },
+      data: { inStock: 100 },
+    });
+    await db.product.updateMany({
+      where: { name: 'Designer Floor Lamp' },
+      data: { inStock: 1 },
+    });
+  };
+
+  beforeAll(resetOrders);
+
+  const create = (body: OrderRequestBody, key: string, email = 'declan.ie@example.com') =>
+    app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': email,
+        'idempotency-key': key,
+        'content-type': 'application/json',
+      },
+      payload: body,
+    });
+
+  it('creates an order, reserves stock and returns available actions (A-06, A-10)', async () => {
+    await resetOrders();
+    const mug = await productIdByName('Ceramic Mug Set');
+    const before = await db.product.findUniqueOrThrow({ where: { id: mug } });
+    const response = await create(
+      { items: [{ productId: mug, quantity: 2 }] },
+      'create-mug-1',
+    );
+    expect(response.statusCode).toBe(201);
+    const body = response.json();
+    expect(body).toMatchObject({
+      orderStatus: 'open',
+      paymentStatus: 'pending',
+      currency: 'EUR',
+      deliveryCountry: 'IE',
+      vatRatePercent: 23,
+      availableActions: ['pay_success', 'pay_failure'],
+    });
+    expect(body.totalPayableMinor).toBe(6888);
+    const after = await db.product.findUniqueOrThrow({ where: { id: mug } });
+    expect(after.inStock).toBe(before.inStock - 2);
+  });
+
+  it('returns the same order for a repeated Idempotency-Key (D-14)', async () => {
+    await resetOrders();
+    const mug = await productIdByName('Ceramic Mug Set');
+    const payload = { items: [{ productId: mug, quantity: 1 }] };
+    const first = await create(payload, 'idem-mug');
+    const second = await create(payload, 'idem-mug');
+    expect(first.statusCode).toBe(201);
+    expect(second.statusCode).toBe(200);
+    expect(second.json().id).toBe(first.json().id);
+    const after = await db.product.findUniqueOrThrow({ where: { id: mug } });
+    expect(after.inStock).toBe(99);
+  });
+
+  it('marks the coupon as used on create (A-07)', async () => {
+    await resetOrders();
+    const mug = await productIdByName('Ceramic Mug Set');
+    const response = await create(
+      { items: [{ productId: mug, quantity: 1 }], couponCode: 'WELCOME10' },
+      'coupon-once',
+    );
+    expect(response.statusCode).toBe(201);
+    expect(response.json().couponCode).toBe('WELCOME10');
+    const coupon = await db.discountCoupon.findFirst({
+      where: { code: 'WELCOME10', customer: { email: 'declan.ie@example.com' } },
+    });
+    expect(coupon?.usedAt).not.toBeNull();
+
+    const again = await create(
+      { items: [{ productId: mug, quantity: 1 }], couponCode: 'WELCOME10' },
+      'coupon-twice',
+    );
+    expect(again.statusCode).toBe(422);
+    expect(again.json()).toMatchObject({ error: { code: 'COUPON_ALREADY_USED' } });
+  });
+
+  it('rejects a missing Idempotency-Key', async () => {
+    const mug = await productIdByName('Ceramic Mug Set');
+    const response = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'content-type': 'application/json',
+      },
+      payload: { items: [{ productId: mug, quantity: 1 }] },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+  });
+});
+
+describe('GET /orders/:id', () => {
+  const productIdByName = async (name: string) => {
+    const product = await db.product.findFirst({ where: { name } });
+    if (!product) throw new Error(`missing seed product ${name}`);
+    return product.id;
+  };
+
+  it('returns the order snapshot for the owning customer', async () => {
+    await db.idempotencyRecord.deleteMany();
+    await db.orderItem.deleteMany();
+    await db.order.deleteMany();
+    await db.product.updateMany({
+      where: { name: 'Ceramic Mug Set' },
+      data: { inStock: 100 },
+    });
+
+    const mug = await productIdByName('Ceramic Mug Set');
+    const created = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'idempotency-key': 'detail-1',
+        'content-type': 'application/json',
+      },
+      payload: { items: [{ productId: mug, quantity: 1 }] },
+    });
+    const orderId = created.json().id as string;
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/orders/${orderId}`,
+      headers: { 'x-customer-email': 'declan.ie@example.com' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      id: orderId,
+      orderStatus: 'open',
+      paymentStatus: 'pending',
+      totalPayableMinor: 3444,
+      availableActions: ['pay_success', 'pay_failure'],
+    });
+  });
+
+  it('hides another customer order behind ORDER_NOT_FOUND (A-01)', async () => {
+    const mug = await productIdByName('Ceramic Mug Set');
+    const created = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'idempotency-key': 'detail-hidden',
+        'content-type': 'application/json',
+      },
+      payload: { items: [{ productId: mug, quantity: 1 }] },
+    });
+    const response = await app.inject({
+      method: 'GET',
+      url: `/orders/${created.json().id}`,
+      headers: { 'x-customer-email': 'alice.gb@example.com' },
+    });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ error: { code: 'ORDER_NOT_FOUND' } });
+  });
+});
+
 describe('unknown routes', () => {
   it('answer with the standard 404 error format', async () => {
     const response = await app.inject({ method: 'GET', url: '/nope' });

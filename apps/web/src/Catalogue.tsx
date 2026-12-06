@@ -7,8 +7,19 @@ function stockLabel(product: Product): string {
   return product.allowSellingWhenOutOfStock ? 'Available to pre-order' : 'Out of stock';
 }
 
-function ProductCard({ product, currency }: { product: Product; currency: Currency }) {
+function ProductCard({
+  product,
+  currency,
+  onAdd,
+}: {
+  product: Product;
+  currency: Currency;
+  onAdd: (productId: string) => void;
+}) {
   const unavailable = product.priceMinor === null;
+  const cannotBuy =
+    unavailable || (product.inStock <= 0 && !product.allowSellingWhenOutOfStock);
+
   return (
     <li
       className={`flex flex-col gap-2 rounded-lg border border-gray-200 p-4 ${unavailable ? 'bg-gray-50 text-gray-500' : 'bg-white'}`}
@@ -22,11 +33,25 @@ function ProductCard({ product, currency }: { product: Product; currency: Curren
       ) : (
         <p className="text-lg font-semibold">{formatMoney(product.priceMinor, currency)}</p>
       )}
+      <button
+        type="button"
+        className="rounded bg-gray-900 px-3 py-2 text-sm text-white disabled:cursor-not-allowed disabled:bg-gray-300"
+        disabled={cannotBuy}
+        onClick={() => onAdd(product.id)}
+      >
+        {cannotBuy ? 'Unavailable' : 'Add to cart'}
+      </button>
     </li>
   );
 }
 
-export function Catalogue({ currency }: { currency: Currency }) {
+export function Catalogue({
+  currency,
+  onAddToCart,
+}: {
+  currency: Currency;
+  onAddToCart: (productId: string) => void;
+}) {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['products', currency],
     queryFn: () => fetchProducts(currency),
@@ -46,10 +71,21 @@ export function Catalogue({ currency }: { currency: Currency }) {
   if (data.length === 0) return <p>There are no products yet.</p>;
 
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {data.map((product) => (
-        <ProductCard key={product.id} product={product} currency={currency} />
-      ))}
-    </ul>
+    <>
+      <p className="mb-4 text-sm text-gray-600">
+        Prices are indicative. The final price is set in your account currency when you place the
+        order.
+      </p>
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {data.map((product) => (
+          <ProductCard
+            key={product.id}
+            product={product}
+            currency={currency}
+            onAdd={onAddToCart}
+          />
+        ))}
+      </ul>
+    </>
   );
 }

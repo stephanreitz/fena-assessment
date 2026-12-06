@@ -1,32 +1,79 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import type { Currency } from './api';
+import { CartPage } from './CartPage';
 import { Catalogue } from './Catalogue';
+import { CheckoutPage } from './CheckoutPage';
+import { Layout } from './Layout';
+import { OrderPage } from './OrderPage';
+import { OrdersPage } from './OrdersPage';
+import { useCart } from './cart';
+import { useSession } from './session';
+
+const CURRENCY_KEY = 'fena.browseCurrency';
 
 export function App() {
-  // EUR by default (A-02). The currency shown is indicative until the customer is identified.
-  const [currency, setCurrency] = useState<Currency>('EUR');
+  const [currency, setCurrency] = useState<Currency>(() => {
+    if (typeof localStorage === 'undefined') return 'EUR';
+    const stored = localStorage.getItem(CURRENCY_KEY);
+    return stored === 'GBP' || stored === 'EUR' ? stored : 'EUR';
+  });
+  const cart = useCart();
+  const session = useSession();
+
+  useEffect(() => {
+    localStorage.setItem(CURRENCY_KEY, currency);
+  }, [currency]);
+
+  // When identified, lock the selector to the customer's currency (A-02).
+  const displayCurrency = session.identity?.orderCurrency ?? currency;
 
   return (
-    <div className="mx-auto max-w-5xl p-4">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Products</h1>
-        <label className="flex items-center gap-2 text-sm">
-          Currency
-          <select
-            className="rounded border border-gray-300 px-2 py-1"
-            value={currency}
-            onChange={(event) => setCurrency(event.target.value as Currency)}
-          >
-            <option value="EUR">EUR (€)</option>
-            <option value="GBP">GBP (£)</option>
-          </select>
-        </label>
-      </header>
-      <p className="mb-4 text-sm text-gray-600">
-        Prices are indicative. The final price is set in your account currency when you place the
-        order.
-      </p>
-      <Catalogue currency={currency} />
-    </div>
+    <Routes>
+      <Route
+        element={
+          <Layout
+            currency={displayCurrency}
+            onCurrencyChange={setCurrency}
+            currencyLocked={!!session.identity}
+            cartCount={cart.count}
+            customerEmail={session.email}
+            onSignOut={session.clear}
+          />
+        }
+      >
+        <Route
+          index
+          element={<Catalogue currency={displayCurrency} onAddToCart={(id) => cart.add(id)} />}
+        />
+        <Route
+          path="cart"
+          element={
+            <CartPage
+              currency={displayCurrency}
+              items={cart.items}
+              onQuantity={cart.setQuantity}
+              onRemove={cart.remove}
+            />
+          }
+        />
+        <Route
+          path="checkout"
+          element={
+            <CheckoutPage
+              browseCurrency={currency}
+              items={cart.items}
+              email={session.email}
+              identity={session.identity}
+              onIdentified={session.identify}
+              onClearCart={cart.clear}
+            />
+          }
+        />
+        <Route path="orders" element={<OrdersPage email={session.email} />} />
+        <Route path="orders/:id" element={<OrderPage email={session.email} />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
   );
 }

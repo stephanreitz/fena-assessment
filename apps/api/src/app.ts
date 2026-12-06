@@ -6,7 +6,9 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import type { Db } from './db';
+import { customerRoutes } from './routes/customers';
 import { healthRoutes } from './routes/health';
+import { orderRoutes } from './routes/orders';
 import { productRoutes } from './routes/products';
 
 // One error format for the whole API (D-16): { error: { code, message, details } }.
@@ -40,6 +42,8 @@ export function buildApp({ db, logger = false }: { db: Db; logger?: boolean }) {
 
   app.register(healthRoutes, { db });
   app.register(productRoutes, { db });
+  app.register(customerRoutes, { db });
+  app.register(orderRoutes, { db });
 
   return app;
 }

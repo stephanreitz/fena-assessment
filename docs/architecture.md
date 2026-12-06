@@ -1,6 +1,7 @@
 # Architecture
 
-> Draft (Sprint 1). Final version, with the production readiness section, in Sprint 7.
+> Draft (Sprint 1; domain section added in Sprint 2). Final version, with the
+> production readiness section, in Sprint 7.
 
 High-level view of the **production** architecture the solution is designed
 for. The local implementation covers part of it; the table below says which
@@ -73,3 +74,50 @@ for production.
 5. **Refund:** a paid order is refunded once, in full; processing is simulated.
 
 Decisions behind this design: [decisions.md](decisions.md) (D-07a, D-08, D-09, D-23).
+
+## Domain (Orders)
+
+Short glossary and state machines for the Orders module (decided in S2). Details and reasons live in [decisions.md](decisions.md).
+
+### Glossary
+
+| Term | Meaning |
+| ---- | ------- |
+| Minor unit | Integer pence/cent; all money stored and calculated as integers (A-22, D-15). |
+| Snapshot | Prices, VAT rate, discount and line totals stored on the order at creation; later catalogue changes do not rewrite them (A-18). |
+| Preview | Read-only quote (`POST /orders/preview`): same pricing as create, no stock reservation (A-06). |
+| Reserve | Decrement `Product.inStock` in the create transaction; release on expiry or full refund (A-06). |
+| `usedAt` | Timestamp on a coupon when it is consumed by an order; distinct from calendar `expired` (A-07). |
+| `availableActions` | Actions the UI may offer for the current statuses; computed only on the server (A-10). |
+
+### Money (A-04, A-08, D-15)
+
+1. Line net = unit price × quantity (excl. VAT).
+2. Coupon % applies only to matching-category lines (`null` category = all lines).
+3. VAT (GB 20%, IE 23%) applies to the amount after discount.
+4. After each percentage, round per line to the nearest minor unit (half up).
+5. Order totals are sums of the per-line figures.
+
+### Status machines (A-10)
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: create
+  pending --> failed: pay failure
+  failed --> pending: retry (same window)
+  pending --> paid: pay success
+  failed --> paid: pay success
+  pending --> expired: worker after expiresAt
+  failed --> expired: worker after expiresAt
+  paid --> refunded: full refund
+```
+
+`paymentStatus`: `pending` | `failed` | `paid` | `expired` | `refunded`.
+
+`orderStatus` follows payment: `open` while `pending`/`failed`; `completed` when `paid`; `cancelled` when `expired` or `refunded`.
+
+| paymentStatus | orderStatus | availableActions |
+| ------------- | ----------- | ---------------- |
+| pending / failed | open | `pay_success`, `pay_failure` |
+| paid | completed | `request_refund` |
+| expired / refunded | cancelled | _(none)_ |
