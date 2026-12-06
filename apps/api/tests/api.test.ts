@@ -272,6 +272,72 @@ describe('POST /orders', () => {
   });
 });
 
+describe('GET /orders/:id', () => {
+  const productIdByName = async (name: string) => {
+    const product = await db.product.findFirst({ where: { name } });
+    if (!product) throw new Error(`missing seed product ${name}`);
+    return product.id;
+  };
+
+  it('returns the order snapshot for the owning customer', async () => {
+    await db.idempotencyRecord.deleteMany();
+    await db.orderItem.deleteMany();
+    await db.order.deleteMany();
+    await db.product.updateMany({
+      where: { name: 'Ceramic Mug Set' },
+      data: { inStock: 100 },
+    });
+
+    const mug = await productIdByName('Ceramic Mug Set');
+    const created = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'idempotency-key': 'detail-1',
+        'content-type': 'application/json',
+      },
+      payload: { items: [{ productId: mug, quantity: 1 }] },
+    });
+    const orderId = created.json().id as string;
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/orders/${orderId}`,
+      headers: { 'x-customer-email': 'declan.ie@example.com' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      id: orderId,
+      orderStatus: 'open',
+      paymentStatus: 'pending',
+      totalPayableMinor: 3444,
+      availableActions: ['pay_success', 'pay_failure'],
+    });
+  });
+
+  it('hides another customer order behind ORDER_NOT_FOUND (A-01)', async () => {
+    const mug = await productIdByName('Ceramic Mug Set');
+    const created = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'idempotency-key': 'detail-hidden',
+        'content-type': 'application/json',
+      },
+      payload: { items: [{ productId: mug, quantity: 1 }] },
+    });
+    const response = await app.inject({
+      method: 'GET',
+      url: `/orders/${created.json().id}`,
+      headers: { 'x-customer-email': 'alice.gb@example.com' },
+    });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ error: { code: 'ORDER_NOT_FOUND' } });
+  });
+});
+
 describe('unknown routes', () => {
   it('answer with the standard 404 error format', async () => {
     const response = await app.inject({ method: 'GET', url: '/nope' });

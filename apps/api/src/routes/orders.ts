@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createOrder } from '../create-order';
 import type { Db } from '../db';
 import { errorBody, quoteErrorHttp } from '../http-errors';
+import { availableActions } from '../order-actions';
 import { MAX_ORDER_LINES, MAX_QUANTITY_PER_PRODUCT } from '../order-items';
 import { buildOrderQuote } from '../order-quote';
 
@@ -216,6 +217,72 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db }
 
       const body = serializeOrder(result.order);
       return reply.status(result.reused ? 200 : 201).send(body);
+    },
+  );
+
+  // Order page after create (A-02); scoped to the identified customer (A-01).
+  app.get(
+    '/orders/:id',
+    {
+      schema: {
+        headers: identityHeader,
+        params: z.object({ id: z.uuid() }),
+        response: {
+          200: orderResponseSchema,
+          400: errorSchema,
+          404: errorSchema,
+          422: errorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const email = request.headers['x-customer-email'];
+      const customer = await db.customer.findUnique({
+        where: { email },
+        select: { id: true },
+      });
+      if (!customer) {
+        return reply
+          .status(422)
+          .send(errorBody('CUSTOMER_NOT_FOUND', 'No customer found for this email'));
+      }
+
+      const order = await db.order.findFirst({
+        where: { id: request.params.id, customerId: customer.id },
+        include: { items: true },
+      });
+      if (!order) {
+        return reply.status(404).send(errorBody('ORDER_NOT_FOUND', 'Order not found'));
+      }
+
+      return serializeOrder({
+        id: order.id,
+        orderStatus: order.orderStatus,
+        paymentStatus: order.paymentStatus,
+        currency: order.currency,
+        deliveryCountry: order.deliveryCountry,
+        vatRatePercent: order.vatRatePercent,
+        couponCode: order.couponCode,
+        couponDiscountPercentage: order.couponDiscountPercentage,
+        items: order.items.map((item) => ({
+          productId: item.productId,
+          productName: item.productName,
+          category: item.category,
+          unitPriceMinor: item.unitPriceMinor,
+          quantity: item.quantity,
+          lineNetMinor: item.lineNetMinor,
+          discountMinor: item.discountMinor,
+          lineAfterDiscountMinor: item.lineAfterDiscountMinor,
+          vatMinor: item.vatMinor,
+        })),
+        subtotalMinor: order.subtotalMinor,
+        discountTotalMinor: order.discountTotalMinor,
+        vatTotalMinor: order.vatTotalMinor,
+        totalPayableMinor: order.totalPayableMinor,
+        createdAt: order.createdAt,
+        expiresAt: order.expiresAt,
+        availableActions: availableActions(order.orderStatus, order.paymentStatus),
+      });
     },
   );
 };
