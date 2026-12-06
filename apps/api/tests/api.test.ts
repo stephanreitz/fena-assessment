@@ -158,6 +158,120 @@ describe('POST /orders/preview', () => {
   });
 });
 
+describe('POST /orders', () => {
+  const productIdByName = async (name: string) => {
+    const product = await db.product.findFirst({ where: { name } });
+    if (!product) throw new Error(`missing seed product ${name}`);
+    return product.id;
+  };
+
+  const resetOrders = async () => {
+    await db.idempotencyRecord.deleteMany();
+    await db.orderItem.deleteMany();
+    await db.order.deleteMany();
+    await db.discountCoupon.updateMany({ data: { usedAt: null } });
+    await db.product.updateMany({
+      where: { name: 'Ceramic Mug Set' },
+      data: { inStock: 100 },
+    });
+    await db.product.updateMany({
+      where: { name: 'Designer Floor Lamp' },
+      data: { inStock: 1 },
+    });
+  };
+
+  beforeAll(resetOrders);
+
+  const create = async (
+    body: unknown,
+    key: string,
+    email = 'declan.ie@example.com',
+  ) =>
+    app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': email,
+        'idempotency-key': key,
+        'content-type': 'application/json',
+      },
+      payload: body,
+    });
+
+  it('creates an order, reserves stock and returns available actions (A-06, A-10)', async () => {
+    await resetOrders();
+    const mug = await productIdByName('Ceramic Mug Set');
+    const before = await db.product.findUniqueOrThrow({ where: { id: mug } });
+    const response = await create(
+      { items: [{ productId: mug, quantity: 2 }] },
+      'create-mug-1',
+    );
+    expect(response.statusCode).toBe(201);
+    const body = response.json();
+    expect(body).toMatchObject({
+      orderStatus: 'open',
+      paymentStatus: 'pending',
+      currency: 'EUR',
+      deliveryCountry: 'IE',
+      vatRatePercent: 23,
+      availableActions: ['pay_success', 'pay_failure'],
+    });
+    expect(body.totalPayableMinor).toBe(6888);
+    const after = await db.product.findUniqueOrThrow({ where: { id: mug } });
+    expect(after.inStock).toBe(before.inStock - 2);
+  });
+
+  it('returns the same order for a repeated Idempotency-Key (D-14)', async () => {
+    await resetOrders();
+    const mug = await productIdByName('Ceramic Mug Set');
+    const payload = { items: [{ productId: mug, quantity: 1 }] };
+    const first = await create(payload, 'idem-mug');
+    const second = await create(payload, 'idem-mug');
+    expect(first.statusCode).toBe(201);
+    expect(second.statusCode).toBe(200);
+    expect(second.json().id).toBe(first.json().id);
+    const after = await db.product.findUniqueOrThrow({ where: { id: mug } });
+    expect(after.inStock).toBe(99);
+  });
+
+  it('marks the coupon as used on create (A-07)', async () => {
+    await resetOrders();
+    const mug = await productIdByName('Ceramic Mug Set');
+    const response = await create(
+      { items: [{ productId: mug, quantity: 1 }], couponCode: 'WELCOME10' },
+      'coupon-once',
+    );
+    expect(response.statusCode).toBe(201);
+    expect(response.json().couponCode).toBe('WELCOME10');
+    const coupon = await db.discountCoupon.findFirst({
+      where: { code: 'WELCOME10', customer: { email: 'declan.ie@example.com' } },
+    });
+    expect(coupon?.usedAt).not.toBeNull();
+
+    const again = await create(
+      { items: [{ productId: mug, quantity: 1 }], couponCode: 'WELCOME10' },
+      'coupon-twice',
+    );
+    expect(again.statusCode).toBe(422);
+    expect(again.json()).toMatchObject({ error: { code: 'COUPON_ALREADY_USED' } });
+  });
+
+  it('rejects a missing Idempotency-Key', async () => {
+    const mug = await productIdByName('Ceramic Mug Set');
+    const response = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'content-type': 'application/json',
+      },
+      payload: { items: [{ productId: mug, quantity: 1 }] },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+  });
+});
+
 describe('unknown routes', () => {
   it('answer with the standard 404 error format', async () => {
     const response = await app.inject({ method: 'GET', url: '/nope' });

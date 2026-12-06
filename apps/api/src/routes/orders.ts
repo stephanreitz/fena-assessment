@@ -1,5 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { createOrder } from '../create-order';
 import type { Db } from '../db';
 import { errorBody, quoteErrorHttp } from '../http-errors';
 import { MAX_ORDER_LINES, MAX_QUANTITY_PER_PRODUCT } from '../order-items';
@@ -13,7 +14,7 @@ const errorSchema = z.object({
   }),
 });
 
-const previewBodySchema = z.object({
+const orderBodySchema = z.object({
   items: z
     .array(
       z.object({
@@ -51,20 +52,69 @@ const previewResponseSchema = z.object({
   totalPayableMinor: z.number().int(),
 });
 
+const orderResponseSchema = previewResponseSchema.extend({
+  id: z.uuid(),
+  orderStatus: z.enum(['open', 'completed', 'cancelled']),
+  paymentStatus: z.enum(['pending', 'failed', 'paid', 'expired', 'refunded']),
+  createdAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+  availableActions: z.array(z.enum(['pay_success', 'pay_failure', 'request_refund'])),
+});
+
+const identityHeader = z.object({
+  'x-customer-email': z
+    .string()
+    .trim()
+    .email()
+    .transform((email) => email.toLowerCase()),
+});
+
+function serializeOrder(order: {
+  id: string;
+  orderStatus: 'open' | 'completed' | 'cancelled';
+  paymentStatus: 'pending' | 'failed' | 'paid' | 'expired' | 'refunded';
+  currency: 'GBP' | 'EUR';
+  deliveryCountry: 'GB' | 'IE';
+  vatRatePercent: number;
+  couponCode: string | null;
+  couponDiscountPercentage: number | null;
+  items: z.infer<typeof quotedItemSchema>[];
+  subtotalMinor: number;
+  discountTotalMinor: number;
+  vatTotalMinor: number;
+  totalPayableMinor: number;
+  createdAt: Date;
+  expiresAt: Date;
+  availableActions: ('pay_success' | 'pay_failure' | 'request_refund')[];
+}) {
+  return {
+    id: order.id,
+    orderStatus: order.orderStatus,
+    paymentStatus: order.paymentStatus,
+    currency: order.currency,
+    deliveryCountry: order.deliveryCountry,
+    vatRatePercent: order.vatRatePercent,
+    couponCode: order.couponCode,
+    couponDiscountPercentage: order.couponDiscountPercentage,
+    items: order.items,
+    subtotalMinor: order.subtotalMinor,
+    discountTotalMinor: order.discountTotalMinor,
+    vatTotalMinor: order.vatTotalMinor,
+    totalPayableMinor: order.totalPayableMinor,
+    createdAt: order.createdAt.toISOString(),
+    expiresAt: order.expiresAt.toISOString(),
+    availableActions: order.availableActions,
+  };
+}
+
 export const orderRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db }) => {
   // Review totals before create (A-02, A-18). Never reserves stock (A-06).
   app.post(
     '/orders/preview',
     {
       schema: {
-        headers: z.object({
-          'x-customer-email': z
-            .string()
-            .trim()
-            .email()
-            .transform((email) => email.toLowerCase()),
-        }),
-        body: previewBodySchema,
+        headers: identityHeader,
+        body: orderBodySchema,
         response: {
           200: previewResponseSchema,
           400: errorSchema,
@@ -125,6 +175,47 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db }
         vatTotalMinor: quote.vatTotalMinor,
         totalPayableMinor: quote.totalPayableMinor,
       };
+    },
+  );
+
+  // Create with stock reservation, coupon consumption and Idempotency-Key (D-14).
+  app.post(
+    '/orders',
+    {
+      schema: {
+        headers: identityHeader.extend({
+          'idempotency-key': z.string().trim().min(1).max(128),
+        }),
+        body: orderBodySchema,
+        response: {
+          201: orderResponseSchema,
+          200: orderResponseSchema,
+          400: errorSchema,
+          409: errorSchema,
+          422: errorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await createOrder(db, {
+        email: request.headers['x-customer-email'],
+        items: request.body.items,
+        couponCode: request.body.couponCode,
+        idempotencyKey: request.headers['idempotency-key'],
+      });
+
+      if (!result.ok) {
+        const mapped = quoteErrorHttp[result.code] ?? {
+          status: 422 as const,
+          message: result.code,
+        };
+        return reply
+          .status(mapped.status)
+          .send(errorBody(result.code, mapped.message, result.details ?? null));
+      }
+
+      const body = serializeOrder(result.order);
+      return reply.status(result.reused ? 200 : 201).send(body);
     },
   );
 };
