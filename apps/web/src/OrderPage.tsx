@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { fetchOrder, payOrder } from './api';
+import { fetchOrder, payOrder, refundOrder } from './api';
 import { formatMoney } from './format';
 
 export function OrderPage({ email }: { email: string | null }) {
@@ -21,6 +21,13 @@ export function OrderPage({ email }: { email: string | null }) {
 
   const payMutation = useMutation({
     mutationFn: (result: 'success' | 'failure') => payOrder(email!, id!, result),
+    onSuccess: (order) => {
+      queryClient.setQueryData(['order', email, id], order);
+    },
+  });
+
+  const refundMutation = useMutation({
+    mutationFn: () => refundOrder(email!, id!),
     onSuccess: (order) => {
       queryClient.setQueryData(['order', email, id], order);
     },
@@ -103,7 +110,8 @@ export function OrderPage({ email }: { email: string | null }) {
         </div>
       </dl>
       {data.availableActions.includes('pay_success') ||
-      data.availableActions.includes('pay_failure') ? (
+      data.availableActions.includes('pay_failure') ||
+      data.availableActions.includes('request_refund') ? (
         <div className="flex flex-wrap gap-2">
           {data.availableActions.includes('pay_success') ? (
             <button
@@ -125,11 +133,26 @@ export function OrderPage({ email }: { email: string | null }) {
               Simulate failed payment
             </button>
           ) : null}
+          {data.availableActions.includes('request_refund') ? (
+            <button
+              type="button"
+              className="rounded border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
+              disabled={refundMutation.isPending}
+              onClick={() => refundMutation.mutate()}
+            >
+              Request refund
+            </button>
+          ) : null}
         </div>
       ) : null}
       {payMutation.isError ? (
         <p role="alert" className="text-sm text-red-700">
           {(payMutation.error as Error).message}
+        </p>
+      ) : null}
+      {refundMutation.isError ? (
+        <p role="alert" className="text-sm text-red-700">
+          {(refundMutation.error as Error).message}
         </p>
       ) : null}
       <Link className="inline-block underline" to="/">

@@ -7,6 +7,7 @@ import { availableActions } from '../order-actions';
 import { MAX_ORDER_LINES, MAX_QUANTITY_PER_PRODUCT } from '../order-items';
 import { buildOrderQuote } from '../order-quote';
 import { payOrder } from '../pay-order';
+import { refundOrder } from '../refund-order';
 
 const errorSchema = z.object({
   error: z.object({
@@ -309,6 +310,42 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db }
         email: request.headers['x-customer-email'],
         orderId: request.params.id,
         result: request.body.result,
+      });
+
+      if (!result.ok) {
+        const mapped = quoteErrorHttp[result.code] ?? {
+          status: 409 as const,
+          message: result.code,
+        };
+        return reply
+          .status(mapped.status as 404 | 409 | 422)
+          .send(errorBody(result.code, mapped.message));
+      }
+
+      return serializeOrder(result.order);
+    },
+  );
+
+  // Full refund of a paid order (A-16, D-13).
+  app.post(
+    '/orders/:id/refund',
+    {
+      schema: {
+        headers: identityHeader,
+        params: z.object({ id: z.uuid() }),
+        response: {
+          200: orderResponseSchema,
+          400: errorSchema,
+          404: errorSchema,
+          409: errorSchema,
+          422: errorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await refundOrder(db, {
+        email: request.headers['x-customer-email'],
+        orderId: request.params.id,
       });
 
       if (!result.ok) {

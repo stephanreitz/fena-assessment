@@ -32,7 +32,7 @@ decision(s) that resolve it and the sprint that delivers it.
 | I-05 ⚠ | Restarts and temporary component failures happen                                         | D-09, D-11       | S3–S4  | wip    |
 | I-06 ⚠ | Workloads may grow                                                                       | D-23             | S1, S7 | todo   |
 | I-07   | Identify infrastructure components and their responsibilities                            | D-23             | S1, S7 | todo   |
-| I-08   | Queues/schedulers/workers implemented or simulated, with intended behaviour demonstrated | D-09, D-10       | S3–S4  | todo   |
+| I-08   | Queues/schedulers/workers implemented or simulated, with intended behaviour demonstrated | D-09, D-10, D-11 | S3–S4  | wip    |
 | I-09   | Simple, well-justified solution over a complex one                                       | D-04             | all    | todo   |
 
 ## Project background (§6)
@@ -73,18 +73,18 @@ decision(s) that resolve it and the sprint that delivers it.
 
 | ID     | Requirement                                                              | Ref        | Sprint | Status |
 | ------ | ------------------------------------------------------------------------ | ---------- | ------ | ------ |
-| E-01 ⚠ | After a successful payment, send a confirmation email with order details | A-14       | S4     | todo   |
-| E-02   | Email processing must not delay payment completion                       | D-11       | S4     | todo   |
-| E-03   | Email delivery failure must not affect payment or order status           | D-11       | S4     | todo   |
-| E-04 ⚠ | Temporary email failures handled without losing notifications            | A-15, D-11 | S4     | todo   |
-| E-05   | Email delivery may be simulated locally                                  | D-11       | S4     | todo   |
+| E-01 ⚠ | After a successful payment, send a confirmation email with order details | A-14       | S4     | done   |
+| E-02   | Email processing must not delay payment completion                       | D-11       | S4     | done   |
+| E-03   | Email delivery failure must not affect payment or order status           | D-11       | S4     | done   |
+| E-04 ⚠ | Temporary email failures handled without losing notifications            | A-15, D-11 | S4     | done   |
+| E-05   | Email delivery may be simulated locally                                  | D-11       | S4     | done   |
 
 ## Refunds (§7.4)
 
 | ID     | Requirement                                                     | Ref  | Sprint | Status |
 | ------ | --------------------------------------------------------------- | ---- | ------ | ------ |
-| F-01 ⚠ | Customer can request a full refund of a successfully paid order | A-16 | S4     | todo   |
-| F-02   | Refund processing simulated locally                             | D-13 | S4     | todo   |
+| F-01 ⚠ | Customer can request a full refund of a successfully paid order | A-16 | S4     | done   |
+| F-02   | Refund processing simulated locally                             | D-13 | S4     | done   |
 | F-03   | Partial refunds out of scope                                    | A-21 | —      | n/a    |
 
 ## Order management (§7.5)
