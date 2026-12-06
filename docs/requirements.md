@@ -28,7 +28,7 @@ decision(s) that resolve it and the sprint that delivers it.
 | I-01 ⚠ | May run on multiple instances                                                            | D-08, D-10, D-14 | S3     | todo   |
 | I-02 ⚠ | Different parts have different workloads/responsibilities                                | D-08             | S1     | wip    |
 | I-03   | Some operations run independently of API requests                                        | D-08, D-09, D-10 | S3     | todo   |
-| I-04 ⚠ | Many customers interact simultaneously                                                   | D-14             | S2     | todo   |
+| I-04 ⚠ | Many customers interact simultaneously                                                   | D-14             | S2     | wip    |
 | I-05 ⚠ | Restarts and temporary component failures happen                                         | D-09, D-11       | S3–S4  | todo   |
 | I-06 ⚠ | Workloads may grow                                                                       | D-23             | S1, S7 | todo   |
 | I-07   | Identify infrastructure components and their responsibilities                            | D-23             | S1, S7 | todo   |
@@ -41,24 +41,24 @@ decision(s) that resolve it and the sprint that delivers it.
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------ | ------ |
 | B-01   | Implement the **Orders** module of an existing e-commerce project                                                                            | D-05                   | S1     | wip    |
 | B-02 ⚠ | Customers and products are "provided as initial data" (not included in the PDF) used to seed the DB                                          | A-20                   | S1     | done   |
-| B-03 ⚠ | Data structures reflect existing business rules and must be taken into account                                                               | A-03, A-05, A-07, A-13 | S1–S3  | todo   |
+| B-03 ⚠ | Data structures reflect existing business rules and must be taken into account                                                               | A-03, A-05, A-07, A-13 | S1–S3  | wip    |
 | B-04   | Out of scope: registration, authentication, access management, customer and product management                                               | A-01, A-21             | —      | n/a    |
-| B-05 ⚠ | Customer: `id, name, email, deliveryCountry (GB/IE), orderCurrency (GBP/EUR), completedOrdersCount, abandonedOrdersCount, discountCoupons[]` | A-03, A-13             | S1–S3  | todo   |
-| B-06 ⚠ | Coupon: `code, expired, discountPercentage, category (furniture/electronics/null)`                                                           | A-07, A-08             | S2     | todo   |
-| B-07 ⚠ | Product: `id, name, shortDescription, inStock, allowSellingWhenOutOfStock, category, priceList`                                              | A-05, A-06             | S1–S2  | todo   |
-| B-08 ⚠ | PriceList: optional `gbpMinor` / `eurMinor`, minor units, excluding VAT                                                                      | A-05, A-09             | S1–S2  | todo   |
+| B-05 ⚠ | Customer: `id, name, email, deliveryCountry (GB/IE), orderCurrency (GBP/EUR), completedOrdersCount, abandonedOrdersCount, discountCoupons[]` | A-03, A-13             | S1–S3  | wip    |
+| B-06 ⚠ | Coupon: `code, expired, discountPercentage, category (furniture/electronics/null)`                                                           | A-07, A-08             | S2     | done   |
+| B-07 ⚠ | Product: `id, name, shortDescription, inStock, allowSellingWhenOutOfStock, category, priceList`                                              | A-05, A-06             | S1–S2  | done   |
+| B-08 ⚠ | PriceList: optional `gbpMinor` / `eurMinor`, minor units, excluding VAT                                                                      | A-05, A-09             | S1–S2  | done   |
 
 ## Order creation (§7.1)
 
 | ID     | Requirement                                                                        | Ref        | Sprint | Status |
 | ------ | ---------------------------------------------------------------------------------- | ---------- | ------ | ------ |
-| O-01 ⚠ | Browse products; create an order with one or more products in different quantities | A-02, A-09 | S1–S2  | wip    |
-| O-02   | Email address is mandatory when creating an order                                  | A-01       | S2     | todo   |
-| O-03   | Unknown email → order cannot be created                                            | A-01       | S2     | todo   |
-| O-04 ⚠ | Apply an eligible discount coupon                                                  | A-07, A-08 | S2     | todo   |
-| O-05 ⚠ | Orders supported in the UK and Ireland                                             | A-03, A-21 | S2     | todo   |
-| O-06 ⚠ | All products carry the standard VAT rate of the delivery country                   | A-04, A-09 | S2     | todo   |
-| O-07 ⚠ | Review order details: products, quantities, discounts, taxes, total payable        | A-18       | S2     | todo   |
+| O-01 ⚠ | Browse products; create an order with one or more products in different quantities | A-02, A-09 | S1–S2  | done   |
+| O-02   | Email address is mandatory when creating an order                                  | A-01       | S2     | done   |
+| O-03   | Unknown email → order cannot be created                                            | A-01       | S2     | done   |
+| O-04 ⚠ | Apply an eligible discount coupon                                                  | A-07, A-08 | S2     | done   |
+| O-05 ⚠ | Orders supported in the UK and Ireland                                             | A-03, A-21 | S2     | done   |
+| O-06 ⚠ | All products carry the standard VAT rate of the delivery country                   | A-04, A-09 | S2     | done   |
+| O-07 ⚠ | Review order details: products, quantities, discounts, taxes, total payable        | A-18       | S2     | done   |
 
 ## Order payments (§7.2)
 
@@ -92,8 +92,8 @@ decision(s) that resolve it and the sprint that delivers it.
 | ID     | Requirement                             | Ref        | Sprint | Status |
 | ------ | --------------------------------------- | ---------- | ------ | ------ |
 | M-01 ⚠ | List previously created orders          | A-17       | S5     | todo   |
-| M-02   | View individual order details           | A-18       | S2, S5 | todo   |
-| M-03 ⚠ | View current order and payment statuses | A-10, D-18 | S3, S5 | todo   |
+| M-02   | View individual order details           | A-18       | S2, S5 | wip    |
+| M-03 ⚠ | View current order and payment statuses | A-10, D-18 | S3, S5 | wip    |
 | M-04 ⚠ | Perform available order-related actions | A-10, A-16 | S3–S5  | todo   |
 | M-05   | UI and flows freely organised           | D-17       | S5     | todo   |
 
