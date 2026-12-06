@@ -368,7 +368,7 @@ describe('POST /orders/:id/pay', () => {
     return created.json().id as string;
   };
 
-  it('marks the order paid and increments completedOrdersCount (A-13)', async () => {
+  it('marks the order paid, increments completedOrdersCount, and enqueues confirmation email (A-13, D-11)', async () => {
     const orderId = await createOpenOrder('pay-success');
     const before = await db.customer.findUniqueOrThrow({
       where: { email: 'declan.ie@example.com' },
@@ -392,6 +392,14 @@ describe('POST /orders/:id/pay', () => {
       where: { email: 'declan.ie@example.com' },
     });
     expect(after.completedOrdersCount).toBe(before.completedOrdersCount + 1);
+    const outbox = await db.emailOutbox.findUnique({ where: { orderId } });
+    expect(outbox).toMatchObject({
+      toAddress: 'declan.ie@example.com',
+      status: 'pending',
+      attempts: 0,
+    });
+    expect(outbox?.bodyText).toContain('Order ID:');
+    expect(outbox?.subject).toContain(orderId);
   });
 
   it('sets failed and keeps the order open for retry (A-11)', async () => {

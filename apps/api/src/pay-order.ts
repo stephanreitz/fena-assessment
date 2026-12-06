@@ -1,3 +1,4 @@
+import { buildConfirmationEmail } from './confirmation-email';
 import type { CreatedOrder } from './create-order';
 import type { Db } from './db';
 import { availableActions } from './order-actions';
@@ -64,12 +65,13 @@ export async function payOrder(
   return db.$transaction(async (tx) => {
     const customer = await tx.customer.findUnique({
       where: { email: input.email },
-      select: { id: true },
+      select: { id: true, email: true },
     });
     if (!customer) return { ok: false as const, code: 'CUSTOMER_NOT_FOUND' as const };
 
     const order = await tx.order.findFirst({
       where: { id: input.orderId, customerId: customer.id },
+      include: { items: true },
     });
     if (!order) return { ok: false as const, code: 'ORDER_NOT_FOUND' as const };
 
@@ -102,6 +104,30 @@ export async function payOrder(
       await tx.customer.update({
         where: { id: customer.id },
         data: { completedOrdersCount: { increment: 1 } },
+      });
+
+      // Same transaction as payment: confirmation outbox row (D-11, A-14).
+      const email = buildConfirmationEmail({
+        id: order.id,
+        currency: order.currency,
+        vatRatePercent: order.vatRatePercent,
+        couponCode: order.couponCode,
+        items: order.items,
+        subtotalMinor: order.subtotalMinor,
+        discountTotalMinor: order.discountTotalMinor,
+        vatTotalMinor: order.vatTotalMinor,
+        totalPayableMinor: order.totalPayableMinor,
+      });
+      await tx.emailOutbox.create({
+        data: {
+          orderId: order.id,
+          toAddress: customer.email,
+          subject: email.subject,
+          bodyText: email.bodyText,
+          status: 'pending',
+          attempts: 0,
+          nextAttemptAt: now,
+        },
       });
     }
 
