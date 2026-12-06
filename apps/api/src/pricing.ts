@@ -1,6 +1,7 @@
 // Pure money helpers (D-15, A-08, A-04). All amounts are integer minor units.
 
 export type Country = 'GB' | 'IE';
+export type Currency = 'GBP' | 'EUR';
 export type Category = 'furniture' | 'electronics' | null;
 
 /** Standard VAT rates (%). Sources cited in A-04. */

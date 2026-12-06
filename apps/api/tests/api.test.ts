@@ -85,6 +85,79 @@ describe('GET /customer', () => {
   });
 });
 
+describe('POST /orders/preview', () => {
+  const productIdByName = async (name: string) => {
+    const product = await db.product.findFirst({ where: { name } });
+    if (!product) throw new Error(`missing seed product ${name}`);
+    return product.id;
+  };
+
+  const preview = async (body: unknown, email = 'alice.gb@example.com') =>
+    app.inject({
+      method: 'POST',
+      url: '/orders/preview',
+      headers: {
+        'x-customer-email': email,
+        'content-type': 'application/json',
+      },
+      payload: body,
+    });
+
+  it('returns priced lines with GB VAT and a furniture coupon (A-08, A-07)', async () => {
+    const sofa = await productIdByName('Linen Sofa');
+    const headphones = await productIdByName('Wireless Headphones');
+    const response = await preview({
+      items: [
+        { productId: sofa, quantity: 1 },
+        { productId: headphones, quantity: 1 },
+      ],
+      couponCode: 'sofa20',
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body).toMatchObject({
+      currency: 'GBP',
+      deliveryCountry: 'GB',
+      vatRatePercent: 20,
+      couponCode: 'SOFA20',
+      couponDiscountPercentage: 20,
+      subtotalMinor: 102800,
+      discountTotalMinor: 17980,
+      vatTotalMinor: 16964,
+      totalPayableMinor: 101784,
+    });
+    expect(body.items).toHaveLength(2);
+  });
+
+  it('rejects an expired coupon without changing totals path (A-07)', async () => {
+    const mug = await productIdByName('Ceramic Mug Set');
+    const response = await preview({
+      items: [{ productId: mug, quantity: 1 }],
+      couponCode: 'OLD15',
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({ error: { code: 'COUPON_EXPIRED' } });
+  });
+
+  it('rejects insufficient stock when selling out of stock is not allowed (A-06)', async () => {
+    const armchair = await productIdByName('Limited Edition Armchair');
+    const response = await preview({
+      items: [{ productId: armchair, quantity: 1 }],
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'INSUFFICIENT_STOCK' } });
+  });
+
+  it('allows preview of a zero-stock product when selling out of stock is allowed', async () => {
+    const monitor = await productIdByName('Pre-order Monitor');
+    const response = await preview({
+      items: [{ productId: monitor, quantity: 1 }],
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().totalPayableMinor).toBe(29880);
+  });
+});
+
 describe('unknown routes', () => {
   it('answer with the standard 404 error format', async () => {
     const response = await app.inject({ method: 'GET', url: '/nope' });
