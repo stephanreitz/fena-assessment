@@ -6,4 +6,8 @@ export const config = {
   orderExpiryMinutes: Number(process.env.ORDER_EXPIRY_MINUTES ?? 10),
   // How often the worker scans for unpaid orders past expiresAt (D-10).
   expiryScanIntervalMs: Number(process.env.EXPIRY_SCAN_INTERVAL_MS ?? 5000),
+  // Same cadence used for email outbox dispatch (D-11).
+  emailScanIntervalMs: Number(process.env.EMAIL_SCAN_INTERVAL_MS ?? 5000),
+  // Simulated provider fails while outbox.attempts < this value (D-11 demo).
+  emailFailTimes: Number(process.env.EMAIL_FAIL_TIMES ?? 0),
 };
