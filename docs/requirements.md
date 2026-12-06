@@ -14,7 +14,7 @@ decision(s) that resolve it and the sprint that delivers it.
 | ------ | --------------------------------------------------------------------------------------------------------- | ---------- | ------ | ------ |
 | G-01   | Application runs locally                                                                                  | D-21       | S1     | wip    |
 | G-02   | No deployment, hosting or cloud provisioning required                                                     | —          | —      | n/a    |
-| G-03   | No real third-party integrations                                                                          | D-11, D-12 | S3–S4  | todo   |
+| G-03   | No real third-party integrations                                                                          | D-11, D-12 | S3–S4  | done   |
 | G-04 ⚠ | Visual design is not a priority; functionality, usability and consistency across devices and screen sizes | D-17       | S5     | done   |
 | G-05   | Provided data structures may be modified or extended                                                      | A-19       | S1     | done   |
 | G-06   | Document assumptions for unclear requirements                                                             | A-xx       | S7     | todo   |
@@ -106,7 +106,7 @@ decision(s) that resolve it and the sprint that delivers it.
 | DL-03 | High-level production architecture diagram: components, infrastructure, responsibilities, data flows | D-23       | S1, S7  | wip    |
 | DL-04 | Which components are implemented, simulated, or must be introduced for production                    | D-23       | S7      | todo   |
 | DL-05 | Technical decisions, technology reasons, business assumptions, known limitations                     | D-xx, A-xx | S7      | todo   |
-| DL-06 | Automated tests on the most important scenarios, with the testing approach explained                 | D-19       | S2–S6   | wip    |
+| DL-06 | Automated tests on the most important scenarios, with the testing approach explained                 | D-19       | S2–S6   | done   |
 | DL-07 | Production readiness (what is needed to operate for real)                                            | D-24       | S7      | todo   |
 | DL-08 | AI-assisted development summary with representative examples                                         | D-25       | all, S7 | todo   |
 | DL-09 | Documentation practical and concise                                                                  | D-01       | S7      | todo   |
@@ -119,3 +119,35 @@ decision(s) that resolve it and the sprint that delivers it.
 | AI-02 | Describe how AI supported the process, with representative examples                                                    | D-25 | all    |
 | AI-03 | Show AI use in: requirements analysis/planning, research, implementation, review/validation, finding and fixing issues | D-25 | all    |
 | AI-04 | No sensitive or unrelated personal data in shared conversations                                                        | D-25 | S7     |
+
+## §7 evidence (S6)
+
+Automated coverage vs manual browser checklist. Manual steps live in
+`docs/ignore/` (private); run them before the S6 PR and tick below.
+
+| ID   | Automated evidence                                      | Manual (browser)      |
+| ---- | ------------------------------------------------------- | --------------------- |
+| O-01 | `api.test` create; catalogue RTL                        | Catalogue → cart      |
+| O-02 | create / preview require `X-Customer-Email`             | Checkout asks email   |
+| O-03 | `CUSTOMER_NOT_FOUND`                                    | Unknown email error   |
+| O-04 | `coupons.test`, preview with coupon                     | Optional coupon       |
+| O-05 | GB/IE VAT in `pricing.test` / preview                   | Alice GBP / Declan EUR |
+| O-06 | VAT rates A-04 in pricing                               | Review shows VAT %    |
+| O-07 | preview + order detail snapshot                         | Review then order page |
+| P-01 | pay success/failure API tests                           | Simulate pay buttons  |
+| P-02 | `expire-orders.test`                                    | Short expiry demo     |
+| P-03 | worker expire without browser                           | README expiry demo    |
+| P-04 | simulated pay endpoint only                             | No real PSP           |
+| E-01 | confirmation email builder + outbox on pay              | Worker log after pay  |
+| E-02 | outbox in same txn; dispatch async                      | Pay returns immediately |
+| E-03 | dispatch failure leaves `paid`                          | `EMAIL_FAIL_TIMES`    |
+| E-04 | retry then permanent fail tests                         | Same                  |
+| E-05 | simulated provider                                      | Worker JSON logs      |
+| F-01 | refund API tests                                        | Request refund        |
+| F-02 | sync refund, no provider                                | Same                  |
+| F-03 | n/a (A-21)                                              | —                     |
+| M-01 | `GET /orders` list tests                                | My orders             |
+| M-02 | `GET /orders/:id`                                       | Order page            |
+| M-03 | statuses on detail + list; D-18 poll/focus              | Status after pay/expire |
+| M-04 | `availableActions` pay/refund                           | Buttons match state   |
+| M-05 | SPA routes catalogue/cart/checkout/orders               | Navigate full flow    |
