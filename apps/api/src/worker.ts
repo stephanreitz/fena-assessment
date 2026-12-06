@@ -3,6 +3,7 @@ import { createDb } from './db';
 import { dispatchPendingEmails } from './dispatch-emails';
 import { createSimulatedEmailProvider } from './email-provider';
 import { expireUnpaidOrders } from './expire-orders';
+import { workerLog } from './worker-log';
 
 // Background worker (D-08, D-09, D-10, D-11). Named jobs run on intervals.
 const db = createDb();
@@ -11,9 +12,12 @@ const emailProvider = createSimulatedEmailProvider({
 });
 
 await db.$queryRaw`SELECT 1`;
-console.log(
-  `[worker] started; expire every ${config.expiryScanIntervalMs}ms; email every ${config.emailScanIntervalMs}ms; EMAIL_FAIL_TIMES=${config.emailFailTimes}`,
-);
+workerLog('info', 'worker started', {
+  job: 'bootstrap',
+  expiryScanIntervalMs: config.expiryScanIntervalMs,
+  emailScanIntervalMs: config.emailScanIntervalMs,
+  emailFailTimes: config.emailFailTimes,
+});
 
 let expireRunning = false;
 let emailRunning = false;
@@ -24,12 +28,17 @@ async function runExpirePass() {
   try {
     const result = await expireUnpaidOrders(db);
     if (result.expired > 0) {
-      console.log(
-        `[worker] expireUnpaidOrders examined=${result.examined} expired=${result.expired}`,
-      );
+      workerLog('info', 'expireUnpaidOrders completed', {
+        job: 'expireUnpaidOrders',
+        examined: result.examined,
+        expired: result.expired,
+      });
     }
   } catch (error) {
-    console.error('[worker] expireUnpaidOrders failed', error);
+    workerLog('error', 'expireUnpaidOrders failed', {
+      job: 'expireUnpaidOrders',
+      err: error instanceof Error ? error.message : String(error),
+    });
   } finally {
     expireRunning = false;
   }
@@ -41,12 +50,19 @@ async function runEmailPass() {
   try {
     const result = await dispatchPendingEmails(db, emailProvider);
     if (result.claimed > 0) {
-      console.log(
-        `[worker] dispatchPendingEmails claimed=${result.claimed} sent=${result.sent} tempFail=${result.failedTemporary} permFail=${result.failedPermanent}`,
-      );
+      workerLog('info', 'dispatchPendingEmails completed', {
+        job: 'dispatchPendingEmails',
+        claimed: result.claimed,
+        sent: result.sent,
+        failedTemporary: result.failedTemporary,
+        failedPermanent: result.failedPermanent,
+      });
     }
   } catch (error) {
-    console.error('[worker] dispatchPendingEmails failed', error);
+    workerLog('error', 'dispatchPendingEmails failed', {
+      job: 'dispatchPendingEmails',
+      err: error instanceof Error ? error.message : String(error),
+    });
   } finally {
     emailRunning = false;
   }
@@ -65,7 +81,7 @@ async function shutdown() {
   clearInterval(expireScan);
   clearInterval(emailScan);
   await db.$disconnect();
-  console.log('[worker] stopped');
+  workerLog('info', 'worker stopped', { job: 'shutdown' });
   process.exit(0);
 }
 process.on('SIGINT', shutdown);

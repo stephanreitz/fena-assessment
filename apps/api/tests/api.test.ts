@@ -19,6 +19,23 @@ describe('GET /health', () => {
   });
 });
 
+describe('X-Request-Id (D-22)', () => {
+  it('echoes a client-supplied request id', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/health',
+      headers: { 'x-request-id': 'trace-demo-1' },
+    });
+    expect(response.headers['x-request-id']).toBe('trace-demo-1');
+  });
+
+  it('generates a request id when none is sent', async () => {
+    const response = await app.inject({ method: 'GET', url: '/health' });
+    expect(typeof response.headers['x-request-id']).toBe('string');
+    expect(String(response.headers['x-request-id']).length).toBeGreaterThan(0);
+  });
+});
+
 describe('GET /products', () => {
   type Product = { name: string; priceMinor: number | null };
   const products = async (query = '') => {
@@ -270,6 +287,88 @@ describe('POST /orders', () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+  });
+});
+
+describe('GET /orders (list)', () => {
+  const productIdByName = async (name: string) => {
+    const product = await db.product.findFirst({ where: { name } });
+    if (!product) throw new Error(`missing seed product ${name}`);
+    return product.id;
+  };
+
+  const createOrder = async (email: string, key: string, productId: string) => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/orders',
+      headers: {
+        'x-customer-email': email,
+        'idempotency-key': key,
+        'content-type': 'application/json',
+      },
+      payload: { items: [{ productId, quantity: 1 }] },
+    });
+    expect(response.statusCode).toBe(201);
+    return response.json() as { id: string; paymentStatus: string };
+  };
+
+  it('lists the customer orders newest first with pagination (A-17)', async () => {
+    await db.idempotencyRecord.deleteMany();
+    await db.emailOutbox.deleteMany();
+    await db.orderItem.deleteMany();
+    await db.order.deleteMany();
+    await db.product.updateMany({
+      where: { name: 'Ceramic Mug Set' },
+      data: { inStock: 100 },
+    });
+
+    const mug = await productIdByName('Ceramic Mug Set');
+    const first = await createOrder('declan.ie@example.com', 'list-a', mug);
+    const second = await createOrder('declan.ie@example.com', 'list-b', mug);
+    await createOrder('alice.gb@example.com', 'list-other', mug);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/orders?page=1&pageSize=10',
+      headers: { 'x-customer-email': 'declan.ie@example.com' },
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as {
+      orders: { id: string; paymentStatus: string }[];
+      total: number;
+      page: number;
+      pageSize: number;
+    };
+    expect(body.total).toBe(2);
+    expect(body.page).toBe(1);
+    expect(body.pageSize).toBe(10);
+    expect(body.orders.map((o) => o.id)).toEqual([second.id, first.id]);
+  });
+
+  it('filters by paymentStatus', async () => {
+    const mug = await productIdByName('Ceramic Mug Set');
+    const pending = await createOrder('declan.ie@example.com', 'list-filter-pending', mug);
+    const paidOrder = await createOrder('declan.ie@example.com', 'list-filter-paid', mug);
+    const pay = await app.inject({
+      method: 'POST',
+      url: `/orders/${paidOrder.id}/pay`,
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'content-type': 'application/json',
+      },
+      payload: { result: 'success' },
+    });
+    expect(pay.statusCode).toBe(200);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/orders?paymentStatus=paid',
+      headers: { 'x-customer-email': 'declan.ie@example.com' },
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as { orders: { id: string }[]; total: number };
+    expect(body.orders.some((o) => o.id === paidOrder.id)).toBe(true);
+    expect(body.orders.some((o) => o.id === pending.id)).toBe(false);
   });
 });
 
