@@ -35,6 +35,21 @@ No `.env` file is needed. Optional variables: `DATABASE_URL` (default: the Docke
 
 _Setup is verified from a clean clone in Sprint 7._
 
+## Testing
+
+Approach (D-19): choose scenarios by **risk**, not by coverage percentage.
+
+| Level | What | Tooling |
+| ----- | ---- | ------- |
+| Unit | Pricing, coupons, item limits, status transitions | Vitest, no database |
+| Integration | Stock reservation, pay vs expiry, worker side effects, email outbox | Vitest + real PostgreSQL (`orders_test`) |
+| API | Routes, validation, identity, error shape | Fastify `inject()` |
+| Frontend | A few critical UI behaviours | React Testing Library |
+
+Priority scenarios: money and VAT; coupons; stock concurrency / oversell rule; pay racing expiry; expiry/email under concurrent workers; refund once; basic validations.
+
+**Not automated:** browser end-to-end, visual design, formal accessibility, load. §7 is also walked with a manual checklist in Sprint 6.
+
 ## Try the order flow
 
 Seed customers include `alice.gb@example.com` (GBP) and `declan.ie@example.com` (EUR).

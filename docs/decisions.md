@@ -75,7 +75,7 @@ reason. The questions still open live in the sprint plan.
 | D-16  | API conventions (identity, money, errors, idempotency); endpoints are designed in each sprint | S1      | Decided                      |
 | D-17  | Frontend stack and responsive approach                                                        | S1      | Decided                      |
 | D-18  | Keeping statuses fresh in the UI                                                              | S3 → S5 | Decided                            |
-| D-19  | Test strategy and priority scenarios                                                          | S1 → S6 | Decided (v1, refined in S6)  |
+| D-19  | Test strategy and priority scenarios                                                          | S1 → S6 | Decided                      |
 | D-20  | Tooling and CI                                                                                | S1      | Decided                      |
 | D-21  | Local run experience and seed command                                                         | S1      | Decided                      |
 | D-22  | Minimum observability                                                                         | S5      | Decided                      |
@@ -235,22 +235,24 @@ reason. The questions still open live in the sprint plan.
 - **Why:** this is the standard lightweight React setup. Tailwind is widely known, so the evaluator can read it easily, and it gives a ready scale of spacing, typography and colours plus responsive prefixes, which delivers consistency across screen sizes quickly and makes the responsive behaviour visible in the markup. TanStack Query removes a lot of repeated loading/error code. A component library would add weight and concepts that the scope does not need.
 - **Trade-offs / limitations:** Tailwind makes the markup more verbose and requires knowing its classes; repeated class lists are extracted into components when they appear. Items 1–5 were explicitly confirmed on 2026-12-04.
 
-### D-19 — Test strategy (version 1)
+### D-19 — Test strategy
 
-- **Status:** Decided (2026-12-04); refined in S6.
+- **Status:** Decided (2026-12-04); finalised S6 (2026-12-06).
 - **Context:** §8.5 evaluates the choice of scenarios and the approach, not coverage. The riskiest behaviours are money, stock concurrency, payment versus expiry, background processing and email failures.
-- **Options:** a single level (for example only API tests); the usual pyramid with a real database; mocking the database.
-- **Decision:** **Vitest** for the API, worker and frontend, with these levels:
-  - **Unit** (no database): pure rules (pricing, discount, VAT, rounding, coupon eligibility, state transitions); developed Red/Green (D-02).
-  - **Integration with real PostgreSQL:** order creation in a transaction, atomic stock with simultaneous purchases, payment racing with expiry, two workers not claiming the same task. Uses the Docker Compose PostgreSQL with a test database recreated on each run.
-  - **API:** endpoint contracts, validation, error format and identity header through Fastify's `inject()` (no network).
-  - **Worker jobs:** job functions called directly with a controllable clock and a fake email provider that can fail.
-  - **Frontend:** a few React Testing Library tests of the critical flow (currency-change alert, blocking of unavailable items).
-  - The code receives an injectable `now()` so expiry tests do not wait 10 minutes. Only the true external boundary (the email provider) is replaced; the database and our own functions are never mocked. Browser end-to-end tests are out unless time remains.
-  - Scenarios by priority: (1) money (line, category discount, GB and IE VAT, rounding); (2) coupon rules (valid, expired, another customer's, wrong category); (3) stock (two simultaneous purchases of the last item, selling without stock allowed); (4) payment racing with expiry, only one wins; (5) expiry releases stock and updates counters once, even with two workers; (6) email failure does not affect payment, retry delivers later without duplicates; (7) refund only for paid orders and only once; (8) validations (no customer for the email, product without a price in the currency, currency change at checkout).
-  - Not tested, and stated in the README: visual appearance, formal accessibility, load.
-- **Why:** each level covers the risk it is best at: pure rules are cheap to test exhaustively, while concurrency and transactions only prove themselves against a real database; mocking the database would hide exactly the failures that matter.
-- **Trade-offs / limitations:** integration tests need the Compose database running; they are slower than unit tests; no end-to-end browser coverage.
+- **Options:** a single level (for example only API tests); the usual pyramid with a real database; mocking the database; add Playwright/Cypress browser E2E vs keep a manual §7 checklist.
+- **Decision:**
+  1. **Vitest** for the API, worker jobs and frontend, with these levels:
+     - **Unit** (no database): pure rules (pricing, discount, VAT, rounding, coupon eligibility, state transitions); developed Red/Green (D-02).
+     - **Integration with real PostgreSQL:** order creation in a transaction, atomic stock with simultaneous purchases, payment racing with expiry, two workers not double-applying side effects. Uses Compose PostgreSQL with a dedicated test database.
+     - **API:** contracts, validation, error format and identity via Fastify `inject()` (no HTTP network).
+     - **Worker jobs:** called directly with a controllable clock and a fake email provider that can fail.
+     - **Frontend:** a few React Testing Library tests of critical UX (e.g. currency-change alert, unavailable items).
+  2. Injectable **`now()`** for expiry tests; only the email provider is faked — not the database or our domain functions.
+  3. **No browser E2E suite** (Playwright/Cypress). §7 is verified with automated tests where they fit plus a **manual browser checklist** recorded against `requirements.md`.
+  4. Priority scenarios: (1) money; (2) coupons; (3) stock concurrency / out-of-stock selling; (4) pay vs expiry race; (5) expiry side effects once under concurrency; (6) email failure vs payment + retry without duplicates; (7) refund once for paid only; (8) validations (unknown email, missing price, etc.). S6 fills any gaps still weak on (3)–(5).
+  5. **README “Testing”** states the approach and what is explicitly **not** tested: visual polish, formal accessibility, load.
+- **Why:** scenario choice over coverage; E2E would burn S6/S7 time without covering money/concurrency better than PG integration tests; a short README section is what the evaluator reads.
+- **Trade-offs / limitations:** integration tests need Docker PostgreSQL; slower than pure unit tests; no automated full-browser path (manual checklist instead).
 
 ### D-20 — Tooling and CI
 
