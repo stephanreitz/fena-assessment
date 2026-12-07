@@ -4,8 +4,8 @@ Single log of every business assumption (`A-xx`) and technical decision (`D-xx`)
 An entry is written **when it is decided**, never before, and always with its
 reason. The questions still open live in the sprint plan.
 
-> Publication of this file is still undecided (see D-01). It is written in
-> English so it can be shared as-is.
+> Written in English. Delivery packaging: see D-01 (README is the primary path;
+> this file stays as the full A-xx / D-xx log).
 
 **Status:** `Open` (to discuss) · `Proposed` (suggested, not confirmed) ·
 `Decided` · `Superseded`.
@@ -56,7 +56,7 @@ reason. The questions still open live in the sprint plan.
 
 | ID    | Topic                                                                                         | Sprint  | Status                       |
 | ----- | --------------------------------------------------------------------------------------------- | ------- | ---------------------------- |
-| D-01  | Documentation set and what is shared                                                          | S0      | Decided                      |
+| D-01  | Documentation set and what is shared                                                          | S0 → S7 | Decided (reconfirm at delivery) |
 | D-02  | Git workflow and TDD scope                                                                    | S0      | Decided                      |
 | D-03  | Language policy                                                                               | S0      | Decided                      |
 | D-04  | Plan as vertical slices; "no over-engineering" as tie-breaker                                 | S0      | Decided                      |
@@ -79,24 +79,24 @@ reason. The questions still open live in the sprint plan.
 | D-20  | Tooling and CI                                                                                | S1      | Decided                      |
 | D-21  | Local run experience and seed command                                                         | S1      | Decided                      |
 | D-22  | Minimum observability                                                                         | S5      | Decided                      |
-| D-23  | Target production architecture and diagram format                                             | S1 → S7 | Decided (draft; final in S7) |
-| D-24  | Production readiness list                                                                     | S7      | Open                         |
+| D-23  | Target production architecture and diagram format                                             | S1 → S7 | Decided                      |
+| D-24  | Production readiness list                                                                     | S7      | Decided                      |
 | D-25  | How AI usage is recorded and reviewed                                                         | S1      | Decided                      |
 
 ## Decided
 
 ### D-01 — Documentation set and what is shared
 
-- **Status:** Decided (2026-12-03)
-- **Context:** the assessment asks for practical, concise documentation (DL-09), but the work also needs private organisation.
-- **Options:** reuse the full LegalByte doc set; a minimal set; a minimal set plus private planning files.
-- **Decision:**
-  - Shareable: `README.md`, `docs/requirements.md`, `docs/decisions.md` (publication to be confirmed in S7), `docs/ai-usage.md`, `docs/architecture.md` (created in S1).
-  - Private, git-ignored: `docs/ignore/fases-e-sprints.md` (phases, sprints, discussion points) and `docs/ignore/todo.md` (inbox).
-  - Not carried over from LegalByte: vision, user-flows, domain, backlog, ADR-per-file, conventions, commands. Their useful content is folded into `requirements.md`, `decisions.md`, `AGENTS.md` and a `domain` section created only when the order state machines are decided (S2).
-- **Why:** evaluators read little and value clarity; a requirements matrix plus one decision log shows organisation and traceability with the fewest files.
-- **Delivery rule:** the assessment asks for concise documentation ("a clear architecture diagram and a brief explanation of your decisions are sufficient"). Before delivery (S7) the shareable set is condensed to a short README (setup, architecture diagram with a brief explanation, key decisions and assumptions, limitations, testing approach, production readiness, AI usage) plus at most the architecture page. The full logs here stay as working material unless trimmed.
-- **Trade-offs / limitations:** one decision log instead of one ADR per file is less granular, but each entry is short and has a stable ID. If `decisions.md` stays private, its content is distilled into the README before delivery.
+- **Status:** Decided (2026-12-03); delivery packaging confirmed S7 (2026-12-07).
+- **Context:** the assessment asks for practical, concise documentation (DL-09), but the work also needs private organisation. S7 closes what the evaluator should open first.
+- **Options:** publish the full decision log; move `decisions.md` private and distill only into the README; shareable set plus private planning files.
+- **Decision (working package for delivery):**
+  - **Share / primary path:** `README.md` (setup, demos, Testing, short key decisions & assumptions, A-21 limitations, production readiness pointer, AI pointer) and `docs/architecture.md` (Mermaid + implemented/simulated/to-introduce + readiness after D-24).
+  - **Share / optional depth:** `docs/requirements.md` (traceability), `docs/decisions.md` (full A-xx/D-xx log — stays in the repo; not required reading), `docs/ai-usage.md` (curated; README links to it), `AGENTS.md` (agent conventions; not a §8 deliverable).
+  - **Private (git-ignored):** everything under `docs/ignore/` (sprint plan, todo, deps notes, checklists).
+  - Not carried over from LegalByte: vision, user-flows, backlog, ADR-per-file, etc.
+- **Why:** evaluators skim; README + architecture cover §8; keeping `decisions.md` public preserves IDs without forcing a long read. More aggressive privatisation of `decisions.md` remains possible if the final pass finds the repo still too wordy.
+- **Trade-offs / limitations:** the decision log is long; the README must carry the short story. Reconfirmed at delivery: keep this split (do not move `decisions.md` private unless a later pass finds the repo still too wordy).
 
 ### D-02 — Git workflow and TDD scope
 
@@ -287,26 +287,30 @@ reason. The questions still open live in the sprint plan.
 
 ### D-23 — Target production architecture and diagram format
 
-- **Status:** Decided (2026-12-04); the diagram is a draft, finalised in S7.
+- **Status:** Decided (2026-12-04); finalised S7 (2026-12-07).
 - **Context:** §5 and §8.3 ask for a high-level diagram of the production architecture (components, infrastructure, responsibilities, data flows) and for an explanation of what is implemented, simulated or still to be introduced.
 - **Options for format:** Mermaid in a Markdown file; a drawing made in draw.io or Excalidraw and exported as an image.
-- **Decision:** the production architecture and the status of each component are in [architecture.md](architecture.md): SPA on a CDN, load balancer, stateless API instances, worker instances, PostgreSQL, outbox, managed queue with dead-letter queue, scheduler, payment provider, email provider, authentication service, and observability. Implemented: SPA, API, worker, PostgreSQL in Docker, outbox, structured logs. Simulated: queue, scheduler, payment provider, email provider, authentication. To introduce: CDN, load balancer, managed database, observability stack. The diagram is written in **Mermaid**.
-- **Why:** Mermaid is text, so it is versioned, easy to edit and renders on GitHub without tools; the status colouring makes the implemented/simulated/to-introduce split visible at a glance. A drawn image would look better but is manual and hard to keep aligned with the code.
-- **Trade-offs / limitations:** limited control over layout; the diagram stays high level on purpose (no classes or tables).
+- **Decision:**
+  1. Keep **Mermaid** in [architecture.md](architecture.md) as the single architecture page for delivery (with D-01).
+  2. Keep the production topology: SPA → CDN, LB → API (N), Worker (N), PostgreSQL, outbox → managed queue + DLQ, scheduler, payment provider, email provider, auth service, observability.
+  3. Status colours: **implemented** SPA, API, worker, PostgreSQL (Docker), outbox, structured logs / health / request id (D-22); **simulated** queue, scheduler, payment, email, auth (`X-Customer-Email`); **to introduce** CDN, LB, managed DB, metrics/alerts/APM.
+  4. Align the prose table with the code: **refund is synchronous on the API** (D-13), not a worker job; observability row = logs (+ correlation) implemented, metrics/alerts to introduce.
+  5. Short domain / state-machine section stays; **Production readiness** is a section in the same file (filled under D-24).
+- **Why:** Mermaid versions cleanly on GitHub; S1 draft already matched the assessment; S7 only corrects drift and reserves space for readiness.
+- **Trade-offs / limitations:** limited layout control; diagram stays high level (no classes or tables).
 
 ### D-25 — How AI usage is recorded and reviewed
 
-- **Status:** Decided (2026-12-04)
+- **Status:** Decided (2026-12-04); confirmed for delivery S7 (2026-12-07).
 - **Context:** §4 and §8.7 ask for a brief description of how AI supported the work, representative examples, coverage of five areas (requirements and planning, research, implementation, review and validation, finding and fixing issues), no sensitive data, and no need for the full history. The evaluation is about how AI is used while keeping ownership.
-- **Options:** a full transcript; no log until the end; a running curated log.
-- **Decision:** a running, curated log in `docs/ai-usage.md`, condensed into a short README section at delivery (D-01).
+- **Options:** a full transcript; no log until the end; a running curated log; rewrite the log format at delivery.
+- **Decision:** keep the running curated log in `docs/ai-usage.md` (entries #1–14 cover the five areas). At delivery the README gets **one or two sentences plus a link** to that file (D-01). No format change. Add a S7 entry only if something notable appears during the doc pass. Before send, skim once for sensitive data (seed emails in examples are fictional demo addresses only).
   1. Each entry has a type: **correction**, **question/research**, **decision** or **generation**, plus the stage, what happened and what was verified or changed.
   2. Corrections **and the questions I ask to understand and research a topic** are highlighted, not only the output the AI produced.
-  3. At the end of each sprint the assistant proposes one or two notable interactions and I approve them; goal: at least one example of each of the five areas by S6.
+  3. At the end of each sprint the assistant proposes one or two notable interactions and I approve them.
   4. Validation of AI output: business rules test-first (Red/Green), every diff read, the AI also used as reviewer, and each relevant correction logged.
-  5. Examples carry no real emails, recruiter names or LinkedIn captures.
-- **Why:** the evaluators want evidence of ownership and judgement, which shows more in the questions asked and the corrections made than in the amount of generated code.
-- **Trade-offs / limitations:** the log is curated, not a complete record; it depends on discipline at the end of each sprint.
+- **Why:** ownership shows in questions and corrections; the existing log already demonstrates that without a last-minute rewrite.
+- **Trade-offs / limitations:** curated, not complete; depends on end-of-sprint discipline.
 
 ### A-22 — Language, money storage and formatting
 
@@ -634,6 +638,17 @@ reason. The questions still open live in the sprint plan.
   5. **Metrics / APM / OpenTelemetry:** **out of local scope**; noted for production in architecture (D-23).
 - **Why:** answers “is this instance fit for traffic?” and “can I follow one order in the logs?” with the least new machinery; health and Pino are already in place.
 - **Trade-offs / limitations:** no dashboards or traces locally; log volume is stdout only. Redaction policy stays light (no payment PAN to redact).
+
+### D-24 — Production readiness list
+
+- **Status:** Decided (2026-12-07)
+- **Context:** §8.6 asks what is needed to operate for real; D-23 already splits implemented / simulated / to introduce. The list lives in [architecture.md](architecture.md).
+- **Options:** a long runbook; only infra bullets; must-have vs nice-later split.
+- **Decision:** short **Must before production** and **Nice later** lists in `architecture.md`:
+  - **Must:** real auth (session; drop email lookup; owner-scoped lists); real PSP + webhooks with idempotency; real ESP; outbox relay to managed queue + DLQ; CDN + load balancer; multi-instance API/worker; managed PostgreSQL with backups; metrics/alerts; rate limiting; `npm audit` in CI; Orders↔catalogue/customer writes via owning-module API or events (not cross-table writes).
+  - **Nice later:** refund confirmation email; formal accessibility pass; browser E2E suite — do not block calling the system “production-shaped”.
+- **Why:** matches what we already simulated or deferred; evaluators see priorities without a novel product roadmap.
+- **Trade-offs / limitations:** not an ops playbook (no on-call rotation, SLOs, or cost estimates).
 
 ### A-17 — Order list: pagination, filters, sort
 

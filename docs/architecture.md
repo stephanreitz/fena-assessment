@@ -1,7 +1,6 @@
 # Architecture
 
-> Draft (Sprint 1; domain section added in Sprint 2). Final version, with the
-> production readiness section, in Sprint 7.
+> Final for delivery (S7). Production readiness section follows D-24.
 
 High-level view of the **production** architecture the solution is designed
 for. The local implementation covers part of it; the table below says which
@@ -55,7 +54,7 @@ for production.
 | CDN / static hosting              | Serves the SPA                                                                                                         | To introduce                                                                 |
 | Load balancer                     | Spreads requests across API instances                                                                                  | To introduce                                                                 |
 | API                               | Pricing, validation, order creation, payment and refund transitions; stateless                                         | Implemented                                                                  |
-| Worker                            | Scheduled jobs (payment expiry), outbox dispatch (emails), refund processing; independent of API requests              | Implemented                                                                  |
+| Worker                            | Payment expiry scan and outbox email dispatch; independent of API requests (refund is synchronous on the API, D-13)  | Implemented                                                                  |
 | PostgreSQL                        | Source of truth: orders, payments, outbox, customers, products                                                         | Implemented in Docker; managed service with backups and replica to introduce |
 | Outbox                            | A message written in the same transaction as the payment, so a confirmation email exists exactly when the payment does | Implemented                                                                  |
 | Managed queue + dead-letter queue | Delivers outbox messages with retries; keeps permanent failures                                                        | Simulated: the worker reads the outbox directly                              |
@@ -63,7 +62,7 @@ for production.
 | Payment provider                  | Charges the customer and notifies the API by webhook                                                                   | Simulated: endpoints that simulate success or failure                        |
 | Email provider                    | Delivers emails                                                                                                        | Simulated: fake provider with configurable failure                           |
 | Auth service                      | Tells the API who the customer is                                                                                      | Simulated: `X-Customer-Email` header                                         |
-| Logs, metrics, alerts             | Operating the system                                                                                                   | Structured logs implemented; the rest to introduce                           |
+| Logs, metrics, alerts             | Operating the system                                                                                                   | Structured logs, health check and `X-Request-Id` implemented (D-22); metrics/alerts/APM to introduce |
 
 ## Main flows
 
@@ -71,7 +70,7 @@ for production.
 2. **Payment succeeds:** in one transaction the order becomes paid and an email message is written to the outbox.
 3. **Confirmation email (asynchronous):** the worker reads the outbox and sends the email; temporary failures are retried with growing delays; the payment is never affected.
 4. **Expiry (scheduled):** every few seconds the worker expires pending orders past 10 minutes with a conditional update, so only one instance succeeds and stock is released once.
-5. **Refund:** a paid order is refunded once, in full; processing is simulated.
+5. **Refund:** a paid order is refunded once, in full, on the API (synchronous simulation); stock restored in the same transaction.
 
 Decisions behind this design: [decisions.md](decisions.md) (D-07a, D-08, D-09, D-23).
 
@@ -121,3 +120,21 @@ stateDiagram-v2
 | pending / failed | open | `pay_success`, `pay_failure` |
 | paid | completed | `request_refund` |
 | expired / refunded | cancelled | _(none)_ |
+
+## Production readiness (D-24)
+
+What remains before this design can run for real customers. Local and assessment scope stay as above.
+
+### Must before production
+
+- **Authentication:** real session or token; remove the public email lookup; scope list/detail/pay/refund to the authenticated owner only (A-01 limitation goes away).
+- **Payments:** real payment service provider; async confirmation via webhooks with idempotent handling (replace simulated `POST …/pay`).
+- **Email:** real ESP; keep the transactional outbox as source of truth and **relay** to a managed queue with a dead-letter queue (replace in-process poll + fake provider).
+- **Infrastructure:** CDN for the SPA; load balancer in front of N API instances; separately scaled workers; managed PostgreSQL with backups (and ideally a replica).
+- **Operations:** metrics and alerts on top of structured logs; rate limiting on public endpoints; dependency/`npm audit` checks in CI.
+- **Module boundaries:** stock and customer counters updated through the owning module’s API or events, not direct cross-table writes from Orders (A-19).
+
+### Nice later
+
+- Refund confirmation email (not required by the assessment; A-14).
+- Formal accessibility review and a browser end-to-end suite (D-19 keeps these out of the automated set).
