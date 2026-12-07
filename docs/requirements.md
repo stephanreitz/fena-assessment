@@ -12,38 +12,38 @@ decision(s) that resolve it and the sprint that delivers it.
 
 | ID     | Requirement                                                                                               | Ref        | Sprint | Status |
 | ------ | --------------------------------------------------------------------------------------------------------- | ---------- | ------ | ------ |
-| G-01   | Application runs locally                                                                                  | D-21       | S1     | wip    |
+| G-01   | Application runs locally                                                                                  | D-21       | S1     | done   |
 | G-02   | No deployment, hosting or cloud provisioning required                                                     | —          | —      | n/a    |
 | G-03   | No real third-party integrations                                                                          | D-11, D-12 | S3–S4  | done   |
 | G-04 ⚠ | Visual design is not a priority; functionality, usability and consistency across devices and screen sizes | D-17       | S5     | done   |
 | G-05   | Provided data structures may be modified or extended                                                      | A-19       | S1     | done   |
-| G-06   | Document assumptions for unclear requirements                                                             | A-xx       | S7     | todo   |
-| G-07   | Prefer reliable and maintainable over complex                                                             | D-04       | all    | todo   |
-| G-08   | Identify limitations, prioritise, explain decisions                                                       | A-21       | S6–S7  | todo   |
+| G-06   | Document assumptions for unclear requirements                                                             | A-xx       | S7     | done   |
+| G-07   | Prefer reliable and maintainable over complex                                                             | D-04       | all    | done   |
+| G-08   | Identify limitations, prioritise, explain decisions                                                       | A-21       | S6–S7  | done   |
 
 ## Infrastructure and architecture (§5)
 
 | ID     | Requirement                                                                              | Ref              | Sprint | Status |
 | ------ | ---------------------------------------------------------------------------------------- | ---------------- | ------ | ------ |
-| I-01 ⚠ | May run on multiple instances                                                            | D-08, D-10, D-14 | S3     | todo   |
-| I-02 ⚠ | Different parts have different workloads/responsibilities                                | D-08             | S1     | wip    |
-| I-03   | Some operations run independently of API requests                                        | D-08, D-09, D-10 | S3     | wip    |
-| I-04 ⚠ | Many customers interact simultaneously                                                   | D-14             | S2–S3  | wip    |
-| I-05 ⚠ | Restarts and temporary component failures happen                                         | D-09, D-11       | S3–S4  | wip    |
-| I-06 ⚠ | Workloads may grow                                                                       | D-23             | S1, S7 | todo   |
-| I-07   | Identify infrastructure components and their responsibilities                            | D-23             | S1, S7 | todo   |
-| I-08   | Queues/schedulers/workers implemented or simulated, with intended behaviour demonstrated | D-09, D-10, D-11 | S3–S4  | wip    |
-| I-09   | Simple, well-justified solution over a complex one                                       | D-04             | all    | todo   |
+| I-01 ⚠ | May run on multiple instances                                                            | D-08, D-10, D-14 | S3     | done   |
+| I-02 ⚠ | Different parts have different workloads/responsibilities                                | D-08             | S1     | done   |
+| I-03   | Some operations run independently of API requests                                        | D-08, D-09, D-10 | S3     | done   |
+| I-04 ⚠ | Many customers interact simultaneously                                                   | D-14             | S2–S3  | done   |
+| I-05 ⚠ | Restarts and temporary component failures happen                                         | D-09, D-11       | S3–S4  | done   |
+| I-06 ⚠ | Workloads may grow                                                                       | D-23             | S1, S7 | done   |
+| I-07   | Identify infrastructure components and their responsibilities                            | D-23             | S1, S7 | done   |
+| I-08   | Queues/schedulers/workers implemented or simulated, with intended behaviour demonstrated | D-09, D-10, D-11 | S3–S4  | done   |
+| I-09   | Simple, well-justified solution over a complex one                                       | D-04             | all    | done   |
 
 ## Project background (§6)
 
 | ID     | Requirement                                                                                                                                  | Ref                    | Sprint | Status |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------ | ------ |
-| B-01   | Implement the **Orders** module of an existing e-commerce project                                                                            | D-05                   | S1     | wip    |
+| B-01   | Implement the **Orders** module of an existing e-commerce project                                                                            | D-05                   | S1     | done   |
 | B-02 ⚠ | Customers and products are "provided as initial data" (not included in the PDF) used to seed the DB                                          | A-20                   | S1     | done   |
-| B-03 ⚠ | Data structures reflect existing business rules and must be taken into account                                                               | A-03, A-05, A-07, A-13 | S1–S3  | wip    |
+| B-03 ⚠ | Data structures reflect existing business rules and must be taken into account                                                               | A-03, A-05, A-07, A-13 | S1–S3  | done   |
 | B-04   | Out of scope: registration, authentication, access management, customer and product management                                               | A-01, A-21             | —      | n/a    |
-| B-05 ⚠ | Customer: `id, name, email, deliveryCountry (GB/IE), orderCurrency (GBP/EUR), completedOrdersCount, abandonedOrdersCount, discountCoupons[]` | A-03, A-13             | S1–S3  | wip    |
+| B-05 ⚠ | Customer: `id, name, email, deliveryCountry (GB/IE), orderCurrency (GBP/EUR), completedOrdersCount, abandonedOrdersCount, discountCoupons[]` | A-03, A-13             | S1–S3  | done   |
 | B-06 ⚠ | Coupon: `code, expired, discountPercentage, category (furniture/electronics/null)`                                                           | A-07, A-08             | S2     | done   |
 | B-07 ⚠ | Product: `id, name, shortDescription, inStock, allowSellingWhenOutOfStock, category, priceList`                                              | A-05, A-06             | S1–S2  | done   |
 | B-08 ⚠ | PriceList: optional `gbpMinor` / `eurMinor`, minor units, excluding VAT                                                                      | A-05, A-09             | S1–S2  | done   |
@@ -101,15 +101,15 @@ decision(s) that resolve it and the sprint that delivers it.
 
 | ID    | Deliverable                                                                                          | Ref        | Sprint  | Status |
 | ----- | ---------------------------------------------------------------------------------------------------- | ---------- | ------- | ------ |
-| DL-01 | Source code on GitHub                                                                                | D-02       | S7      | todo   |
-| DL-02 | Setup instructions (dependencies, initial data)                                                      | D-21       | S1, S7  | wip    |
-| DL-03 | High-level production architecture diagram: components, infrastructure, responsibilities, data flows | D-23       | S1, S7  | wip    |
-| DL-04 | Which components are implemented, simulated, or must be introduced for production                    | D-23       | S7      | todo   |
-| DL-05 | Technical decisions, technology reasons, business assumptions, known limitations                     | D-xx, A-xx | S7      | todo   |
+| DL-01 | Source code on GitHub                                                                                | D-02       | S7      | done   |
+| DL-02 | Setup instructions (dependencies, initial data)                                                      | D-21       | S1, S7  | done   |
+| DL-03 | High-level production architecture diagram: components, infrastructure, responsibilities, data flows | D-23       | S1, S7  | done   |
+| DL-04 | Which components are implemented, simulated, or must be introduced for production                    | D-23       | S7      | done   |
+| DL-05 | Technical decisions, technology reasons, business assumptions, known limitations                     | D-xx, A-xx | S7      | done   |
 | DL-06 | Automated tests on the most important scenarios, with the testing approach explained                 | D-19       | S2–S6   | done   |
-| DL-07 | Production readiness (what is needed to operate for real)                                            | D-24       | S7      | todo   |
-| DL-08 | AI-assisted development summary with representative examples                                         | D-25       | all, S7 | todo   |
-| DL-09 | Documentation practical and concise                                                                  | D-01       | S7      | todo   |
+| DL-07 | Production readiness (what is needed to operate for real)                                            | D-24       | S7      | done   |
+| DL-08 | AI-assisted development summary with representative examples                                         | D-25       | all, S7 | done   |
+| DL-09 | Documentation practical and concise                                                                  | D-01       | S7      | done   |
 
 ## AI usage expectations (§4)
 
