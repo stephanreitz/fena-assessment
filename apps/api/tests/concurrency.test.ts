@@ -46,9 +46,8 @@ describe('stock concurrency (D-19 scenario 3, D-14)', () => {
     const losses = [a, b].filter((r) => !r.ok);
     expect(wins).toHaveLength(1);
     expect(losses).toHaveLength(1);
-    if (!losses[0]!.ok) {
-      expect(losses[0].code).toBe('INSUFFICIENT_STOCK');
-    }
+    const loss = losses[0];
+    expect(loss && !loss.ok && loss.code).toBe('INSUFFICIENT_STOCK');
 
     const stock = (await db.product.findUniqueOrThrow({ where: { id: mug.id } })).inStock;
     expect(stock).toBe(0);
