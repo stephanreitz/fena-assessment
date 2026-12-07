@@ -87,7 +87,7 @@ reason. The questions still open live in the sprint plan.
 
 ### D-01 — Documentation set and what is shared
 
-- **Status:** Decided (2026-12-03); delivery packaging confirmed S7 (2026-12-07) — **reconfirm once before send**.
+- **Status:** Decided (2026-12-03); delivery packaging confirmed S7 (2026-12-07).
 - **Context:** the assessment asks for practical, concise documentation (DL-09), but the work also needs private organisation. S7 closes what the evaluator should open first.
 - **Options:** publish the full decision log; move `decisions.md` private and distill only into the README; shareable set plus private planning files.
 - **Decision (working package for delivery):**
@@ -96,7 +96,7 @@ reason. The questions still open live in the sprint plan.
   - **Private (git-ignored):** everything under `docs/ignore/` (sprint plan, todo, deps notes, checklists).
   - Not carried over from LegalByte: vision, user-flows, backlog, ADR-per-file, etc.
 - **Why:** evaluators skim; README + architecture cover §8; keeping `decisions.md` public preserves IDs without forcing a long read. More aggressive privatisation of `decisions.md` remains possible if the final pass finds the repo still too wordy.
-- **Trade-offs / limitations:** the decision log is long; the README must carry the short story. **Todo before send:** re-walk every `.md` and confirm this split (or tighten further).
+- **Trade-offs / limitations:** the decision log is long; the README must carry the short story. Reconfirmed at delivery: keep this split (do not move `decisions.md` private unless a later pass finds the repo still too wordy).
 
 ### D-02 — Git workflow and TDD scope
 
