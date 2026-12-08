@@ -175,7 +175,7 @@ export function CheckoutPage({
           ) : null}
           <button
             type="submit"
-            className="cursor-pointer rounded bg-primary-soft px-4 py-2 font-medium text-[#2e3440] hover:bg-white disabled:cursor-not-allowed disabled:bg-gray-400"
+            className="btn-cta"
             disabled={identifyMutation.isPending}
           >
             {identifyMutation.isPending ? 'Checking…' : 'Continue'}

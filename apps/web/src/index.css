@@ -73,11 +73,11 @@
   }
 }
 
-/* Primary CTA — same look for Go to cart / Checkout / Review / Create order */
+/* Primary CTA — Go to cart / Checkout / Continue / Review / Create order */
 .btn-cta {
   display: inline-block;
   cursor: pointer;
-  border-radius: 1rem;
+  border-radius: 0.5rem; /* match product cards (`rounded-lg`) */
   background-color: var(--color-primary);
   padding: 0.75rem 2rem;
   font-size: 1rem;

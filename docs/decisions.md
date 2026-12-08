@@ -34,8 +34,24 @@ required reading.
 
 ## Known limitations
 
-**Out of scope:** auth/registration, customer/product CRUD, partial refunds, shipping, real PSP/ESP.
+**Out of scope**
 
-**Accepted:** email ≠ ownership proof (session email lives in `localStorage`, so any XSS on the origin can impersonate); expiry may lag one scan (and expiry processes due rows one transaction at a time — fine for demo scale); list refresh on focus/Refresh; no provider webhooks; in-process outbox poll; no browser E2E; **no API rate limiting** and **no dedicated CORS** locally (API binds `127.0.0.1`, web uses the Vite `/api` proxy — add both before exposing the API; see architecture readiness); **`GET /products` is unpaginated** (acceptable for the small seed catalogue).
+- Auth / registration
+- Customer / product CRUD
+- Partial refunds
+- Shipping
+- Real PSP / ESP
+
+**Accepted**
+
+- Email ≠ ownership proof (session email in `localStorage`; XSS on the origin can impersonate)
+- Expiry may lag one scan (and processes due rows one transaction at a time — fine for demo scale)
+- List refresh on focus only (no list polling)
+- No provider webhooks
+- In-process outbox poll
+- No browser E2E
+- No API rate limiting locally
+- No dedicated CORS locally (API binds `127.0.0.1`; web uses the Vite `/api` proxy — add both before exposing the API; see architecture readiness)
+- `GET /products` is unpaginated (acceptable for the small seed catalogue)
 
 Production must-haves: [architecture.md](architecture.md#production-readiness).

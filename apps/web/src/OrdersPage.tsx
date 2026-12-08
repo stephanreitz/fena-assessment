@@ -26,7 +26,7 @@ export function OrdersPage({ email }: { email: string | null }) {
         paymentStatus: paymentStatus || undefined,
       }),
     enabled: !!email,
-    // D-18 list: no polling; TanStack refetchOnWindowFocus + manual Refresh.
+    // D-18 list: no polling; refetch on window focus / route revisit.
     refetchOnWindowFocus: true,
   });
 
@@ -49,17 +49,7 @@ export function OrdersPage({ email }: { email: string | null }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">My orders</h1>
-        <button
-          type="button"
-          className="text-sm underline"
-          onClick={() => refetch()}
-          disabled={isFetching}
-        >
-          {isFetching ? 'Refreshing…' : 'Refresh'}
-        </button>
-      </div>
+      <h1 className="text-xl font-bold">My orders</h1>
 
       <p className="text-sm text-gray-600">Signed in as {email}</p>
 

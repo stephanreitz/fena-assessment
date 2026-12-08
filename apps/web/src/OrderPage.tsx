@@ -1,14 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { fetchOrder, payOrder, refundOrder } from './api';
 import { formatMoney } from './format';
 
+function isPayable(status: string | undefined) {
+  return status === 'pending' || status === 'failed';
+}
+
 export function OrderPage({ email }: { email: string | null }) {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
-
-  const payable =
-    (status: string | undefined) => status === 'pending' || status === 'failed';
+  // Local clock: order poll often returns identical JSON, so React Query
+  // would not re-render and the payment window text would freeze.
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ['order', email, id],
@@ -16,8 +21,15 @@ export function OrderPage({ email }: { email: string | null }) {
     enabled: !!email && !!id,
     // Poll while still payable so expiry/payment show up without F5 (D-18).
     refetchInterval: (query) =>
-      payable(query.state.data?.paymentStatus) ? 4000 : false,
+      isPayable(query.state.data?.paymentStatus) ? 4000 : false,
   });
+
+  useEffect(() => {
+    if (!isPayable(data?.paymentStatus)) return;
+    setNowMs(Date.now());
+    const tick = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [data?.paymentStatus]);
 
   const payMutation = useMutation({
     mutationFn: (result: 'success' | 'failure') => payOrder(email!, id!, result),
@@ -57,23 +69,18 @@ export function OrderPage({ email }: { email: string | null }) {
     );
   }
 
-  const expiresInMs = new Date(data.expiresAt).getTime() - Date.now();
+  const expiresInMs = new Date(data.expiresAt).getTime() - nowMs;
   const minutesLeft = Math.max(0, Math.ceil(expiresInMs / 60_000));
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Order</h1>
-        <button type="button" className="cursor-pointer text-sm underline" onClick={() => refetch()}>
-          Refresh
-        </button>
-      </div>
+      <h1 className="text-xl font-bold">Order</h1>
       <p className="text-sm text-gray-600">ID: {data.id}</p>
       <p>
         Order: <strong>{data.orderStatus}</strong> · Payment:{' '}
         <strong>{data.paymentStatus}</strong>
       </p>
-      {data.paymentStatus === 'pending' || data.paymentStatus === 'failed' ? (
+      {isPayable(data.paymentStatus) ? (
         <p className="text-sm">Payment window: about {minutesLeft} minute(s) remaining.</p>
       ) : null}
       <ul className="divide-y divide-gray-100 border-y border-gray-200 text-sm">
