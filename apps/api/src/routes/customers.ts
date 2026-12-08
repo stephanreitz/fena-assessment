@@ -1,6 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Db } from '../db';
+import { errorBody } from '../http-errors';
 
 const errorSchema = z.object({
   error: z.object({
@@ -41,13 +42,9 @@ export const customerRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { d
         select: { orderCurrency: true, deliveryCountry: true },
       });
       if (!customer) {
-        return reply.status(422).send({
-          error: {
-            code: 'CUSTOMER_NOT_FOUND',
-            message: 'No customer found for this email',
-            details: null,
-          },
-        });
+        return reply
+          .status(422)
+          .send(errorBody('CUSTOMER_NOT_FOUND', 'No customer found for this email'));
       }
       return {
         orderCurrency: customer.orderCurrency,

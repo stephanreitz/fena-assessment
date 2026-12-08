@@ -6,16 +6,12 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import type { Db } from './db';
+import { errorBody } from './http-errors';
 import { customerRoutes } from './routes/customers';
 import { healthRoutes } from './routes/health';
 import { orderRoutes } from './routes/orders';
 import { productRoutes } from './routes/products';
 import { attachRequestId } from './request-id';
-
-// One error format for the whole API (D-16): { error: { code, message, details } }.
-function errorBody(code: string, message: string, details: unknown = null) {
-  return { error: { code, message, details } };
-}
 
 export function buildApp({ db, logger = false }: { db: Db; logger?: boolean }) {
   const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();

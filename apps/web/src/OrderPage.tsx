@@ -10,7 +10,7 @@ export function OrderPage({ email }: { email: string | null }) {
   const payable =
     (status: string | undefined) => status === 'pending' || status === 'failed';
 
-  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ['order', email, id],
     queryFn: () => fetchOrder(email!, id!),
     enabled: !!email && !!id,
@@ -64,13 +64,8 @@ export function OrderPage({ email }: { email: string | null }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">Order</h1>
-        <button
-          type="button"
-          className="text-sm underline"
-          onClick={() => refetch()}
-          disabled={isFetching}
-        >
-          {isFetching ? 'Refreshing…' : 'Refresh'}
+        <button type="button" className="cursor-pointer text-sm underline" onClick={() => refetch()}>
+          Refresh
         </button>
       </div>
       <p className="text-sm text-gray-600">ID: {data.id}</p>
@@ -83,7 +78,7 @@ export function OrderPage({ email }: { email: string | null }) {
       ) : null}
       <ul className="divide-y divide-gray-100 border-y border-gray-200 text-sm">
         {data.items.map((line) => (
-          <li key={line.productId} className="flex justify-between py-2">
+          <li key={line.productId} className="flex justify-between py-2 text-primary">
             <span>
               {line.productName} × {line.quantity}
             </span>
@@ -101,11 +96,11 @@ export function OrderPage({ email }: { email: string | null }) {
           <dd>−{formatMoney(data.discountTotalMinor, data.currency)}</dd>
         </div>
         <div className="flex justify-between">
-          <dt>VAT ({data.vatRatePercent}%)</dt>
+          <dt>VAT / value-added tax ({data.vatRatePercent}%)</dt>
           <dd>{formatMoney(data.vatTotalMinor, data.currency)}</dd>
         </div>
-        <div className="flex justify-between font-semibold">
-          <dt>Total</dt>
+        <div className="flex justify-between font-semibold text-primary">
+          <dt>Total payable</dt>
           <dd>{formatMoney(data.totalPayableMinor, data.currency)}</dd>
         </div>
       </dl>
@@ -116,7 +111,7 @@ export function OrderPage({ email }: { email: string | null }) {
           {data.availableActions.includes('pay_success') ? (
             <button
               type="button"
-              className="rounded bg-gray-900 px-3 py-2 text-sm text-white disabled:bg-gray-400"
+              className="cursor-pointer rounded bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-muted disabled:cursor-not-allowed disabled:opacity-50"
               disabled={payMutation.isPending}
               onClick={() => payMutation.mutate('success')}
             >

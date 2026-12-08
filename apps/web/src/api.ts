@@ -16,6 +16,21 @@ export type ApiError = {
   error: { code: string; message: string; details: unknown };
 };
 
+export type StockShortageItem = {
+  productId: string;
+  productName: string;
+  requested: number;
+  inStock: number;
+};
+
+function throwApiError(response: Response, body: ApiError): never {
+  throw Object.assign(new Error(body.error.message), {
+    code: body.error.code,
+    status: response.status,
+    details: body.error.details,
+  });
+}
+
 export type CustomerIdentity = {
   orderCurrency: Currency;
   deliveryCountry: Country;
@@ -89,8 +104,7 @@ export async function identifyCustomer(email: string): Promise<CustomerIdentity>
     headers: { 'X-Customer-Email': email },
   });
   if (response.ok) return readJson<CustomerIdentity>(response);
-  const body = await readJson<ApiError>(response);
-  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+  throwApiError(response, await readJson<ApiError>(response));
 }
 
 export async function previewOrder(input: {
@@ -110,8 +124,7 @@ export async function previewOrder(input: {
     }),
   });
   if (response.ok) return readJson<OrderPreview>(response);
-  const body = await readJson<ApiError>(response);
-  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+  throwApiError(response, await readJson<ApiError>(response));
 }
 
 export async function createOrder(input: {
@@ -133,8 +146,7 @@ export async function createOrder(input: {
     }),
   });
   if (response.ok) return readJson<Order>(response);
-  const body = await readJson<ApiError>(response);
-  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+  throwApiError(response, await readJson<ApiError>(response));
 }
 
 export async function fetchOrder(email: string, orderId: string): Promise<Order> {
@@ -142,8 +154,7 @@ export async function fetchOrder(email: string, orderId: string): Promise<Order>
     headers: { 'X-Customer-Email': email },
   });
   if (response.ok) return readJson<Order>(response);
-  const body = await readJson<ApiError>(response);
-  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+  throwApiError(response, await readJson<ApiError>(response));
 }
 
 export async function fetchOrders(
@@ -159,8 +170,7 @@ export async function fetchOrders(
     headers: { 'X-Customer-Email': email },
   });
   if (response.ok) return readJson<OrderList>(response);
-  const body = await readJson<ApiError>(response);
-  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+  throwApiError(response, await readJson<ApiError>(response));
 }
 
 export async function payOrder(
@@ -177,8 +187,7 @@ export async function payOrder(
     body: JSON.stringify({ result }),
   });
   if (response.ok) return readJson<Order>(response);
-  const body = await readJson<ApiError>(response);
-  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+  throwApiError(response, await readJson<ApiError>(response));
 }
 
 export async function refundOrder(email: string, orderId: string): Promise<Order> {
@@ -187,6 +196,5 @@ export async function refundOrder(email: string, orderId: string): Promise<Order
     headers: { 'X-Customer-Email': email },
   });
   if (response.ok) return readJson<Order>(response);
-  const body = await readJson<ApiError>(response);
-  throw Object.assign(new Error(body.error.message), { code: body.error.code, status: response.status });
+  throwApiError(response, await readJson<ApiError>(response));
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   createOrder,
@@ -9,9 +9,15 @@ import {
   type Currency,
   type CustomerIdentity,
   type OrderPreview,
+  type StockShortageItem,
 } from './api';
 import type { CartItem } from './cart';
 import { formatMoney } from './format';
+
+function stockShortagesFromError(error: unknown): StockShortageItem[] {
+  const details = (error as { details?: { items?: StockShortageItem[] } } | null)?.details;
+  return Array.isArray(details?.items) ? details.items : [];
+}
 
 function newIdempotencyKey() {
   return crypto.randomUUID();
@@ -38,6 +44,7 @@ export function CheckoutPage({
   const [couponCode, setCouponCode] = useState('');
   const [preview, setPreview] = useState<OrderPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [stockShortages, setStockShortages] = useState<StockShortageItem[]>([]);
   const [idempotencyKey] = useState(newIdempotencyKey);
 
   const pricingCurrency = identity?.orderCurrency ?? browseCurrency;
@@ -59,6 +66,14 @@ export function CheckoutPage({
   }, [items, productsQuery.data, identity]);
 
   const showCurrencyAlert = !!identity && browseCurrency !== identity.orderCurrency;
+
+  // Drop a stale review if the coupon or cart changes after "Review order".
+  const cartKey = items.map((item) => `${item.productId}:${item.quantity}`).join('|');
+  useEffect(() => {
+    setPreview(null);
+    setPreviewError(null);
+    setStockShortages([]);
+  }, [couponCode, cartKey]);
 
   const identifyMutation = useMutation({
     mutationFn: async (value: string) => identifyCustomer(value),
@@ -83,11 +98,13 @@ export function CheckoutPage({
     },
     onSuccess: (data) => {
       setPreviewError(null);
+      setStockShortages([]);
       setPreview(data);
     },
     onError: (error: Error) => {
       setPreview(null);
       setPreviewError(error.message);
+      setStockShortages(stockShortagesFromError(error));
     },
   });
 
@@ -158,7 +175,7 @@ export function CheckoutPage({
           ) : null}
           <button
             type="submit"
-            className="rounded bg-gray-900 px-4 py-2 text-white disabled:bg-gray-400"
+            className="cursor-pointer rounded bg-primary-soft px-4 py-2 font-medium text-[#2e3440] hover:bg-white disabled:cursor-not-allowed disabled:bg-gray-400"
             disabled={identifyMutation.isPending}
           >
             {identifyMutation.isPending ? 'Checking…' : 'Continue'}
@@ -207,31 +224,59 @@ export function CheckoutPage({
                 </label>
                 <button
                   type="submit"
-                  className="rounded bg-gray-900 px-3 py-2 text-sm text-white disabled:bg-gray-400"
+                  className="btn-cta btn-cta-sm"
                   disabled={previewMutation.isPending}
                 >
                   {previewMutation.isPending ? 'Calculating…' : 'Review order'}
                 </button>
               </form>
+              {!preview && !previewError && !previewMutation.isPending ? (
+                <p className="text-sm text-white/80">
+                  Review the order to see totals before creating it. Changing the coupon or cart
+                  clears the review.
+                </p>
+              ) : null}
 
               {previewError ? (
-                <p role="alert" className="text-sm text-red-700">
-                  {previewError}
-                </p>
+                <div role="alert" className="space-y-2 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+                  <p>{previewError}</p>
+                  {stockShortages.length > 0 ? (
+                    <>
+                      <p>
+                        Adjust quantities or remove these items in the{' '}
+                        <Link className="underline" to="/cart">
+                          cart
+                        </Link>
+                        , then review again:
+                      </p>
+                      <ul className="list-disc pl-5">
+                        {stockShortages.map((item) => (
+                          <li key={item.productId}>
+                            <strong>{item.productName}</strong>: you asked for {item.requested},{' '}
+                            {item.inStock === 0
+                              ? 'none in stock'
+                              : `only ${item.inStock} in stock`}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </div>
               ) : null}
 
               {preview ? (
                 <div className="space-y-3 rounded border border-gray-200 p-4">
                   <h2 className="font-semibold">Review</h2>
                   <p className="text-sm text-gray-600">
-                    {preview.deliveryCountry} · {preview.currency} · VAT {preview.vatRatePercent}%
+                    {preview.deliveryCountry} · {preview.currency} · VAT (value-added tax){' '}
+                    {preview.vatRatePercent}%
                     {preview.couponCode
                       ? ` · Coupon ${preview.couponCode} (−${preview.couponDiscountPercentage}%)`
                       : ''}
                   </p>
                   <ul className="divide-y divide-gray-100 text-sm">
                     {preview.items.map((line) => (
-                      <li key={line.productId} className="flex justify-between gap-3 py-2">
+                      <li key={line.productId} className="flex justify-between gap-3 py-2 text-primary">
                         <span>
                           {line.productName} × {line.quantity}
                         </span>
@@ -241,7 +286,7 @@ export function CheckoutPage({
                   </ul>
                   <dl className="space-y-1 text-sm">
                     <div className="flex justify-between">
-                      <dt>Subtotal (excl. VAT)</dt>
+                      <dt>Subtotal (excluding VAT)</dt>
                       <dd>{formatMoney(preview.subtotalMinor, preview.currency)}</dd>
                     </div>
                     <div className="flex justify-between">
@@ -249,26 +294,45 @@ export function CheckoutPage({
                       <dd>−{formatMoney(preview.discountTotalMinor, preview.currency)}</dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt>VAT</dt>
+                      <dt>VAT (value-added tax)</dt>
                       <dd>{formatMoney(preview.vatTotalMinor, preview.currency)}</dd>
                     </div>
-                    <div className="flex justify-between text-base font-semibold">
+                    <div className="flex justify-between text-base font-semibold text-primary">
                       <dt>Total payable</dt>
                       <dd>{formatMoney(preview.totalPayableMinor, preview.currency)}</dd>
                     </div>
                   </dl>
                   <button
                     type="button"
-                    className="rounded bg-gray-900 px-4 py-2 text-white disabled:bg-gray-400"
+                    className="btn-cta"
                     disabled={createMutation.isPending}
                     onClick={() => createMutation.mutate()}
                   >
                     {createMutation.isPending ? 'Creating order…' : 'Create order'}
                   </button>
                   {createMutation.isError ? (
-                    <p role="alert" className="text-sm text-red-700">
-                      {(createMutation.error as Error).message}
-                    </p>
+                    <div role="alert" className="space-y-2 text-sm text-red-700">
+                      <p>{(createMutation.error as Error).message}</p>
+                      {stockShortagesFromError(createMutation.error).length > 0 ? (
+                        <ul className="list-disc pl-5">
+                          {stockShortagesFromError(createMutation.error).map((item) => (
+                            <li key={item.productId}>
+                              <strong>{item.productName}</strong>: you asked for {item.requested},{' '}
+                              {item.inStock === 0
+                                ? 'none in stock'
+                                : `only ${item.inStock} in stock`}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <p>
+                        Return to the{' '}
+                        <Link className="underline" to="/cart">
+                          cart
+                        </Link>{' '}
+                        to change quantities.
+                      </p>
+                    </div>
                   ) : null}
                 </div>
               ) : null}

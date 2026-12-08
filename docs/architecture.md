@@ -1,10 +1,7 @@
 # Architecture
 
-> Final for delivery (S7). Production readiness section follows D-24.
-
-High-level view of the **production** architecture the solution is designed
-for. The local implementation covers part of it; the table below says which
-parts are implemented, simulated or still to be introduced.
+Production-oriented view (§8.3 / §8.4 / §8.6). Green = implemented locally;
+yellow = simulated; grey dashed = introduce for production.
 
 ```mermaid
 flowchart LR
@@ -43,98 +40,36 @@ flowchart LR
   class CDN,LB,Obs todo
 ```
 
-Green: implemented. Yellow: simulated locally. Grey dashed: to be introduced
-for production.
+## Components
 
-## Components and responsibilities
-
-| Component                         | Responsibility                                                                                                         | Status                                                                       |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| React SPA                         | Customer interface: catalogue, cart, checkout, order page, "My orders"                                                 | Implemented                                                                  |
-| CDN / static hosting              | Serves the SPA                                                                                                         | To introduce                                                                 |
-| Load balancer                     | Spreads requests across API instances                                                                                  | To introduce                                                                 |
-| API                               | Pricing, validation, order creation, payment and refund transitions; stateless                                         | Implemented                                                                  |
-| Worker                            | Payment expiry scan and outbox email dispatch; independent of API requests (refund is synchronous on the API, D-13)  | Implemented                                                                  |
-| PostgreSQL                        | Source of truth: orders, payments, outbox, customers, products                                                         | Implemented in Docker; managed service with backups and replica to introduce |
-| Outbox                            | A message written in the same transaction as the payment, so a confirmation email exists exactly when the payment does | Implemented                                                                  |
-| Managed queue + dead-letter queue | Delivers outbox messages with retries; keeps permanent failures                                                        | Simulated: the worker reads the outbox directly                              |
-| Scheduler                         | Triggers the expiry job                                                                                                | Simulated: an interval inside the worker                                     |
-| Payment provider                  | Charges the customer and notifies the API by webhook                                                                   | Simulated: endpoints that simulate success or failure                        |
-| Email provider                    | Delivers emails                                                                                                        | Simulated: fake provider with configurable failure                           |
-| Auth service                      | Tells the API who the customer is                                                                                      | Simulated: `X-Customer-Email` header                                         |
-| Logs, metrics, alerts             | Operating the system                                                                                                   | Structured logs, health check and `X-Request-Id` implemented (D-22); metrics/alerts/APM to introduce |
+| Component                 | Responsibility                                            | Status                                                            |
+| ------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------- |
+| React SPA                 | Catalogue, cart, checkout, order page, My orders          | Implemented                                                       |
+| API                       | Pricing, create, pay/refund transitions; stateless        | Implemented                                                       |
+| Worker                    | Expiry scan + outbox email dispatch (independent of HTTP) | Implemented                                                       |
+| PostgreSQL                | Orders, payments, outbox, customers, products             | Implemented (Docker); managed DB + backups to introduce           |
+| Outbox                    | Email intent in the same transaction as payment           | Implemented                                                       |
+| Queue + DLQ               | Deliver outbox with retries                               | Simulated: worker polls outbox                                    |
+| Scheduler                 | Trigger expiry                                            | Simulated: worker interval                                        |
+| Payment provider          | Charge + notify                                           | Simulated: success/fail API endpoints                             |
+| Email provider            | Send mail                                                 | Simulated: fake provider + `EMAIL_FAIL_TIMES`                     |
+| Auth                      | Who the customer is                                       | Simulated: `X-Customer-Email`                                     |
+| CDN / LB / metrics-alerts | Hosting and ops                                           | To introduce (structured logs + `/health` + `X-Request-Id` exist) |
 
 ## Main flows
 
-1. **Create order (synchronous):** browser, API, database; one transaction validates, reserves stock and stores the order with its price snapshot.
-2. **Payment succeeds:** in one transaction the order becomes paid and an email message is written to the outbox.
-3. **Confirmation email (asynchronous):** the worker reads the outbox and sends the email; temporary failures are retried with growing delays; the payment is never affected.
-4. **Expiry (scheduled):** every few seconds the worker expires pending orders past 10 minutes with a conditional update, so only one instance succeeds and stock is released once.
-5. **Refund:** a paid order is refunded once, in full, on the API (synchronous simulation); stock restored in the same transaction.
+1. **Create** — one DB transaction: validate, reserve stock, store price snapshot.
+2. **Pay success** — mark paid + write outbox row in the same transaction.
+3. **Email** — worker sends from outbox; retries do not undo payment.
+4. **Expiry** — worker conditionally expires pending orders past 10 minutes; stock/coupon released once.
+5. **Refund** — full refund once on the API (sync simulation); stock restored.
 
-Decisions behind this design: [decisions.md](decisions.md) (D-07a, D-08, D-09, D-23).
+Statuses: payment `pending` → `failed` (retryable) → `paid` | `expired` | `refunded`; order follows (`open` / `completed` / `cancelled`). UI actions come from the API (`availableActions`).
 
-## Domain (Orders)
+## Production readiness
 
-Short glossary and state machines for the Orders module (decided in S2). Details and reasons live in [decisions.md](decisions.md).
+**Must before production:** real auth (drop public email lookup; owner-scoped APIs); real PSP + idempotent webhooks; real ESP with outbox → managed queue + DLQ; CDN + load balancer; N API/worker instances; managed PostgreSQL with backups; metrics/alerts; rate limits; `npm audit` in CI; catalogue/customer writes via owning module APIs/events.
 
-### Glossary
+**Nice later:** refund confirmation email; formal a11y pass; browser E2E.
 
-| Term | Meaning |
-| ---- | ------- |
-| Minor unit | Integer pence/cent; all money stored and calculated as integers (A-22, D-15). |
-| Snapshot | Prices, VAT rate, discount and line totals stored on the order at creation; later catalogue changes do not rewrite them (A-18). |
-| Preview | Read-only quote (`POST /orders/preview`): same pricing as create, no stock reservation (A-06). |
-| Reserve | Decrement `Product.inStock` in the create transaction; release on expiry or full refund (A-06). |
-| `usedAt` | Timestamp on a coupon when it is consumed by an order; distinct from calendar `expired` (A-07). |
-| `availableActions` | Actions the UI may offer for the current statuses; computed only on the server (A-10). |
-
-### Money (A-04, A-08, D-15)
-
-1. Line net = unit price × quantity (excl. VAT).
-2. Coupon % applies only to matching-category lines (`null` category = all lines).
-3. VAT (GB 20%, IE 23%) applies to the amount after discount.
-4. After each percentage, round per line to the nearest minor unit (half up).
-5. Order totals are sums of the per-line figures.
-
-### Status machines (A-10)
-
-```mermaid
-stateDiagram-v2
-  [*] --> pending: create
-  pending --> failed: pay failure
-  failed --> pending: retry (same window)
-  pending --> paid: pay success
-  failed --> paid: pay success
-  pending --> expired: worker after expiresAt
-  failed --> expired: worker after expiresAt
-  paid --> refunded: full refund
-```
-
-`paymentStatus`: `pending` | `failed` | `paid` | `expired` | `refunded`.
-
-`orderStatus` follows payment: `open` while `pending`/`failed`; `completed` when `paid`; `cancelled` when `expired` or `refunded`.
-
-| paymentStatus | orderStatus | availableActions |
-| ------------- | ----------- | ---------------- |
-| pending / failed | open | `pay_success`, `pay_failure` |
-| paid | completed | `request_refund` |
-| expired / refunded | cancelled | _(none)_ |
-
-## Production readiness (D-24)
-
-What remains before this design can run for real customers. Local and assessment scope stay as above.
-
-### Must before production
-
-- **Authentication:** real session or token; remove the public email lookup; scope list/detail/pay/refund to the authenticated owner only (A-01 limitation goes away).
-- **Payments:** real payment service provider; async confirmation via webhooks with idempotent handling (replace simulated `POST …/pay`).
-- **Email:** real ESP; keep the transactional outbox as source of truth and **relay** to a managed queue with a dead-letter queue (replace in-process poll + fake provider).
-- **Infrastructure:** CDN for the SPA; load balancer in front of N API instances; separately scaled workers; managed PostgreSQL with backups (and ideally a replica).
-- **Operations:** metrics and alerts on top of structured logs; rate limiting on public endpoints; dependency/`npm audit` checks in CI.
-- **Module boundaries:** stock and customer counters updated through the owning module’s API or events, not direct cross-table writes from Orders (A-19).
-
-### Nice later
-
-- Refund confirmation email (not required by the assessment; A-14).
-- Formal accessibility review and a browser end-to-end suite (D-19 keeps these out of the automated set).
+Tech choices and limitations: [decisions.md](decisions.md).

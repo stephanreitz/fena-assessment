@@ -24,14 +24,32 @@ function readIdentity(): StoredIdentity | null {
   }
 }
 
+function clearStorage() {
+  try {
+    localStorage.removeItem(EMAIL_KEY);
+    localStorage.removeItem(IDENTITY_KEY);
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+/** Only keep a session when email and identity agree; otherwise wipe both. */
+function loadConsistentSession(): {
+  email: string | null;
+  identity: StoredIdentity | null;
+} {
+  if (typeof localStorage === 'undefined') return { email: null, identity: null };
+  const email = readEmail();
+  const identity = readIdentity();
+  if (email && identity && identity.email === email) return { email, identity };
+  clearStorage();
+  return { email: null, identity: null };
+}
+
 /** Email stand-in for the authenticated customer (A-01), kept in the browser. */
 export function useSession() {
-  const [email, setEmailState] = useState<string | null>(() =>
-    typeof localStorage === 'undefined' ? null : readEmail(),
-  );
-  const [identity, setIdentityState] = useState<StoredIdentity | null>(() =>
-    typeof localStorage === 'undefined' ? null : readIdentity(),
-  );
+  const [session, setSession] = useState(loadConsistentSession);
+  const { email, identity } = session;
 
   useEffect(() => {
     if (email) localStorage.setItem(EMAIL_KEY, email);
@@ -45,13 +63,11 @@ export function useSession() {
 
   const identify = useCallback((nextEmail: string, nextIdentity: CustomerIdentity) => {
     const normalized = nextEmail.trim().toLowerCase();
-    setEmailState(normalized);
-    setIdentityState({ email: normalized, ...nextIdentity });
+    setSession({ email: normalized, identity: { email: normalized, ...nextIdentity } });
   }, []);
 
   const clear = useCallback(() => {
-    setEmailState(null);
-    setIdentityState(null);
+    setSession({ email: null, identity: null });
   }, []);
 
   return { email, identity, identify, clear };

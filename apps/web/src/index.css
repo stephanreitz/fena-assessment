@@ -1,1 +1,111 @@
 @import 'tailwindcss';
+
+/*
+  Visual tokens aligned with LegalByte (nord-bulma):
+  Inter + Nord frost; page surface like login hero (`has-background-link`).
+*/
+@theme {
+  --font-sans:
+    Inter, 'SF Pro', 'Segoe UI', Roboto, Oxygen, Ubuntu, 'Helvetica Neue', Helvetica, Arial,
+    sans-serif;
+
+  --color-gray-50: #3b4252;
+  --color-gray-100: #434c5e;
+  --color-gray-200: #4c566a;
+  --color-gray-300: #81a1c1;
+  --color-gray-400: #88c0d0;
+  --color-gray-500: #d8dee9;
+  --color-gray-600: #e5e9f0;
+  --color-gray-700: #eceff4;
+  --color-gray-800: #eceff4;
+  --color-gray-900: #ffffff;
+  --color-gray-950: #ffffff;
+
+  --color-red-50: #4c2a2e;
+  --color-red-300: #d08770;
+  --color-red-700: #bf616a;
+  --color-red-800: #bf616a;
+
+  --color-amber-50: #4a3f28;
+  --color-amber-300: #ebcb8b;
+
+  /* Nord frost — LegalByte primary / link (navbar `is-link`) */
+  --color-primary: #5e81ac;
+  --color-primary-soft: #88c0d0;
+  --color-primary-muted: #81a1c1;
+  /*
+    LegalByte "Bem vindo" page body (nord-bulma dark scheme):
+    --bulma-scheme-h:221; --bulma-scheme-s:14%; --bulma-scheme-main-l:9%
+    → hsl(221, 14%, 9%) ≈ #14161a (body uses --bulma-scheme-main).
+  */
+  --color-surface: #14161a;
+  --color-surface-card: #1c1f26;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #eceff4;
+    background-color: var(--color-surface);
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--color-surface);
+    color: #eceff4;
+  }
+
+  h1,
+  h2,
+  h3 {
+    color: #ffffff;
+  }
+
+  a {
+    color: #ffffff;
+  }
+
+  input,
+  select,
+  textarea {
+    color: #2e3440;
+    background-color: #ffffff;
+  }
+}
+
+/* Primary CTA — same look for Go to cart / Checkout / Review / Create order */
+.btn-cta {
+  display: inline-block;
+  cursor: pointer;
+  border-radius: 1rem;
+  background-color: var(--color-primary);
+  padding: 0.75rem 2rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #ffffff;
+  text-decoration: none;
+  border: none;
+}
+
+.btn-cta:hover:not(:disabled) {
+  background-color: var(--color-primary-muted);
+  color: #ffffff;
+}
+
+.btn-cta:disabled {
+  cursor: not-allowed;
+  background-color: #81a1c1;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.btn-cta-sm {
+  padding: 0.625rem 1.5rem;
+  font-size: 0.875rem;
+}
+
+/* Keep quantity spinner arrows visible (Chromium hides them until hover). */
+.qty-input::-webkit-inner-spin-button,
+.qty-input::-webkit-outer-spin-button {
+  opacity: 1;
+}

@@ -17,45 +17,49 @@ export function Layout({
   onSignOut: () => void;
 }) {
   return (
-    <div className="mx-auto max-w-5xl p-4">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4">
-          <Link to="/" className="text-2xl font-bold">
-            Products
-          </Link>
-          <nav className="flex gap-3 text-sm">
-            <Link className="underline" to="/cart">
-              Cart{cartCount > 0 ? ` (${cartCount})` : ''}
+    <div className="min-h-screen bg-surface text-white">
+      <header className="border-b border-white/10 bg-primary text-white">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-4">
+            <Link to="/" className="text-2xl font-bold text-white no-underline">
+              Products
             </Link>
-            <Link className="underline" to="/orders">
-              My orders
-            </Link>
-          </nav>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          {customerEmail ? (
-            <p>
-              Signed in as {customerEmail}{' '}
-              <button type="button" className="underline" onClick={onSignOut}>
-                Not you?
-              </button>
-            </p>
-          ) : null}
-          <label className="flex items-center gap-2">
-            Currency
-            <select
-              className="rounded border border-gray-300 px-2 py-1 disabled:bg-gray-100"
-              value={currency}
-              disabled={currencyLocked}
-              onChange={(event) => onCurrencyChange(event.target.value as Currency)}
-            >
-              <option value="EUR">EUR (€)</option>
-              <option value="GBP">GBP (£)</option>
-            </select>
-          </label>
+            <nav className="flex gap-3 text-sm">
+              <Link className="text-white underline" to="/cart">
+                Cart{cartCount > 0 ? ` (${cartCount})` : ''}
+              </Link>
+              <Link className="text-white underline" to="/orders">
+                My orders
+              </Link>
+            </nav>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm text-white">
+            {customerEmail ? (
+              <p>
+                Signed in as {customerEmail}{' '}
+                <button type="button" className="underline" onClick={onSignOut}>
+                  Not you?
+                </button>
+              </p>
+            ) : null}
+            <label className="flex items-center gap-2">
+              Currency
+              <select
+                className="rounded border border-white/40 bg-white px-2 py-1.5 text-[#2e3440] disabled:bg-white/70"
+                value={currency}
+                disabled={currencyLocked}
+                onChange={(event) => onCurrencyChange(event.target.value as Currency)}
+              >
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+              </select>
+            </label>
+          </div>
         </div>
       </header>
-      <Outlet />
+      <div className="mx-auto max-w-5xl p-4 text-white">
+        <Outlet />
+      </div>
     </div>
   );
 }

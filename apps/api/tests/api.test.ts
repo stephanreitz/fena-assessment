@@ -167,7 +167,21 @@ describe('POST /orders/preview', () => {
       items: [{ productId: armchair, quantity: 1 }],
     });
     expect(response.statusCode).toBe(409);
-    expect(response.json()).toMatchObject({ error: { code: 'INSUFFICIENT_STOCK' } });
+    expect(response.json()).toMatchObject({
+      error: {
+        code: 'INSUFFICIENT_STOCK',
+        details: {
+          items: [
+            {
+              productId: armchair,
+              productName: 'Limited Edition Armchair',
+              requested: 1,
+              inStock: 0,
+            },
+          ],
+        },
+      },
+    });
   });
 
   it('allows preview of a zero-stock product when selling out of stock is allowed', async () => {
@@ -250,6 +264,16 @@ describe('POST /orders', () => {
     expect(second.json().id).toBe(first.json().id);
     const after = await db.product.findUniqueOrThrow({ where: { id: mug } });
     expect(after.inStock).toBe(99);
+  });
+
+  it('rejects reusing an Idempotency-Key with a different payload', async () => {
+    await resetOrders();
+    const mug = await productIdByName('Ceramic Mug Set');
+    const first = await create({ items: [{ productId: mug, quantity: 1 }] }, 'idem-mismatch');
+    expect(first.statusCode).toBe(201);
+    const second = await create({ items: [{ productId: mug, quantity: 2 }] }, 'idem-mismatch');
+    expect(second.statusCode).toBe(409);
+    expect(second.json()).toMatchObject({ error: { code: 'IDEMPOTENCY_PAYLOAD_MISMATCH' } });
   });
 
   it('marks the coupon as used on create (A-07)', async () => {

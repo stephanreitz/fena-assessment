@@ -19,10 +19,14 @@ type ClaimedRow = {
 };
 
 async function claimDueEmails(db: Db, now: Date, limit: number): Promise<ClaimedRow[]> {
-  // Concurrent workers: SKIP LOCKED so each row is handled once (D-09, D-11).
+  // Concurrent workers: SKIP LOCKED + push nextAttemptAt forward so the row
+  // leaves the due set when the statement ends (row lock alone is not enough —
+  // status stayed `pending` and a second worker could claim the same row).
+  const leaseUntil = new Date(now.getTime() + 15 * 60_000);
   return db.$queryRaw<ClaimedRow[]>`
     UPDATE "EmailOutbox" AS e
-    SET "updatedAt" = ${now}
+    SET "updatedAt" = ${now},
+        "nextAttemptAt" = ${leaseUntil}
     FROM (
       SELECT id
       FROM "EmailOutbox"

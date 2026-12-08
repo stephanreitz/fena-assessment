@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../src/api';
 import { Catalogue } from '../src/Catalogue';
@@ -24,9 +25,11 @@ function renderCatalogue(response: { ok: boolean; body: unknown }) {
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={client}>
-      <Catalogue currency="EUR" onAddToCart={() => undefined} />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <Catalogue currency="EUR" onAddToCart={() => undefined} />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
 }
 

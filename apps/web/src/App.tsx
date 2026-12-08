@@ -44,7 +44,12 @@ export function App() {
       >
         <Route
           index
-          element={<Catalogue currency={displayCurrency} onAddToCart={(id) => cart.add(id)} />}
+          element={
+            <Catalogue
+              currency={displayCurrency}
+              onAddToCart={(id, quantity) => cart.add(id, quantity)}
+            />
+          }
         />
         <Route
           path="cart"

@@ -1,4 +1,5 @@
 import { config } from './config';
+import { normalizeCouponCode } from './coupons';
 import type { Db } from './db';
 import {
   Prisma,
@@ -6,7 +7,7 @@ import {
   type PaymentStatus,
 } from './generated/prisma/client';
 import { availableActions, type OrderAction } from './order-actions';
-import type { OrderItemInput } from './order-items';
+import { mergeOrderItems, type OrderItemInput } from './order-items';
 import {
   buildOrderQuote,
   type OrderQuote,
@@ -42,9 +43,30 @@ export type CreatedOrder = {
   availableActions: OrderAction[];
 };
 
+export type CreateOrderRejectionCode = QuoteRejectionCode | 'IDEMPOTENCY_PAYLOAD_MISMATCH';
+
 export type CreateOrderResult =
   | { ok: true; order: CreatedOrder; reused: boolean }
-  | { ok: false; code: QuoteRejectionCode; details?: unknown };
+  | { ok: false; code: CreateOrderRejectionCode; details?: unknown };
+
+/** Same Idempotency-Key must replay the same merged items + coupon (D-14). */
+function sameCreatePayload(
+  order: CreatedOrder,
+  items: OrderItemInput[],
+  couponCode?: string | null,
+): boolean {
+  const merged = mergeOrderItems(items);
+  if (!merged.ok) return false;
+  const expectedCoupon = couponCode?.trim() ? normalizeCouponCode(couponCode) : null;
+  const orderCoupon = order.couponCode ? normalizeCouponCode(order.couponCode) : null;
+  if (expectedCoupon !== orderCoupon) return false;
+  if (merged.lines.length !== order.items.length) return false;
+  const quantities = new Map(order.items.map((line) => [line.productId, line.quantity]));
+  for (const line of merged.lines) {
+    if (quantities.get(line.productId) !== line.quantity) return false;
+  }
+  return true;
+}
 
 type OrderRow = {
   id: string;
@@ -122,11 +144,11 @@ export async function createOrder(
         },
       });
       if (existing) {
-        return {
-          ok: true as const,
-          reused: true,
-          order: await loadCreatedOrder(tx, existing.orderId),
-        };
+        const order = await loadCreatedOrder(tx, existing.orderId);
+        if (!sameCreatePayload(order, input.items, input.couponCode)) {
+          return { ok: false as const, code: 'IDEMPOTENCY_PAYLOAD_MISMATCH' as const };
+        }
+        return { ok: true as const, reused: true, order };
       }
 
       const quoted = await buildOrderQuote(tx as unknown as Db, {
@@ -149,10 +171,23 @@ export async function createOrder(
               data: { inStock: { decrement: line.quantity } },
             });
         if (updated.count === 0) {
+          const current = await tx.product.findUnique({
+            where: { id: line.productId },
+            select: { inStock: true, name: true },
+          });
           return {
             ok: false as const,
             code: 'INSUFFICIENT_STOCK' as const,
-            details: { productId: line.productId, requested: line.quantity },
+            details: {
+              items: [
+                {
+                  productId: line.productId,
+                  productName: current?.name ?? line.productName,
+                  requested: line.quantity,
+                  inStock: current?.inStock ?? 0,
+                },
+              ],
+            },
           };
         }
       }
@@ -241,11 +276,11 @@ export async function createOrder(
         },
       });
       if (existing) {
-        return {
-          ok: true,
-          reused: true,
-          order: await loadCreatedOrder(db, existing.orderId),
-        };
+        const order = await loadCreatedOrder(db, existing.orderId);
+        if (!sameCreatePayload(order, input.items, input.couponCode)) {
+          return { ok: false, code: 'IDEMPOTENCY_PAYLOAD_MISMATCH' };
+        }
+        return { ok: true, reused: true, order };
       }
     }
     throw error;

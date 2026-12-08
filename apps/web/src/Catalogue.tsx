@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { fetchProducts, type Currency, type Product } from './api';
 import { formatMoney } from './format';
 
@@ -14,33 +16,59 @@ function ProductCard({
 }: {
   product: Product;
   currency: Currency;
-  onAdd: (productId: string) => void;
+  onAdd: (productId: string, quantity: number) => void;
 }) {
+  const [quantity, setQuantity] = useState(1);
   const unavailable = product.priceMinor === null;
   const cannotBuy =
     unavailable || (product.inStock <= 0 && !product.allowSellingWhenOutOfStock);
 
   return (
     <li
-      className={`flex flex-col gap-2 rounded-lg border border-gray-200 p-4 ${unavailable ? 'bg-gray-50 text-gray-500' : 'bg-white'}`}
+      className={`flex flex-col gap-2 rounded-lg border border-white/20 bg-primary p-4 text-white ${unavailable ? 'opacity-70' : ''}`}
     >
-      <h2 className="text-lg font-semibold">{product.name}</h2>
-      <p className="text-sm">{product.shortDescription}</p>
-      {product.category && <p className="text-xs uppercase tracking-wide">{product.category}</p>}
-      <p className="mt-auto text-sm">{stockLabel(product)}</p>
-      {product.priceMinor === null ? (
-        <p className="font-medium">Not available in {currency}</p>
-      ) : (
-        <p className="text-lg font-semibold">{formatMoney(product.priceMinor, currency)}</p>
+      <h2 className="text-lg font-semibold text-white">{product.name}</h2>
+      <p className="text-sm text-white/90">{product.shortDescription}</p>
+      {product.category && (
+        <p className="text-xs uppercase tracking-wide text-white/80">{product.category}</p>
       )}
-      <button
-        type="button"
-        className="rounded bg-gray-900 px-3 py-2 text-sm text-white disabled:cursor-not-allowed disabled:bg-gray-300"
-        disabled={cannotBuy}
-        onClick={() => onAdd(product.id)}
-      >
-        {cannotBuy ? 'Unavailable' : 'Add to cart'}
-      </button>
+      <p className="mt-auto text-sm text-white/90">{stockLabel(product)}</p>
+      {product.priceMinor === null ? (
+        <p className="font-medium text-white">Not available in {currency}</p>
+      ) : (
+        <p className="text-lg font-semibold text-white">
+          {formatMoney(product.priceMinor, currency)}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-sm text-white">
+          Qty
+          <input
+            className="qty-input w-16 rounded border border-white/40 bg-white px-2 py-1.5 text-[#2e3440] disabled:bg-white/70"
+            type="number"
+            min={1}
+            max={99}
+            value={quantity}
+            disabled={cannotBuy}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              if (!Number.isFinite(next)) {
+                setQuantity(1);
+                return;
+              }
+              setQuantity(Math.min(99, Math.max(1, Math.trunc(next))));
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className="cursor-pointer rounded bg-surface px-3 py-2 text-sm font-medium text-white hover:bg-black disabled:cursor-not-allowed disabled:bg-black/40 disabled:text-white/60 disabled:hover:bg-black/40"
+          disabled={cannotBuy}
+          onClick={() => onAdd(product.id, quantity)}
+        >
+          {cannotBuy ? 'Unavailable' : 'Add to cart'}
+        </button>
+      </div>
     </li>
   );
 }
@@ -50,7 +78,7 @@ export function Catalogue({
   onAddToCart,
 }: {
   currency: Currency;
-  onAddToCart: (productId: string) => void;
+  onAddToCart: (productId: string, quantity: number) => void;
 }) {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['products', currency],
@@ -72,7 +100,7 @@ export function Catalogue({
 
   return (
     <>
-      <p className="mb-4 text-sm text-gray-600">
+      <p className="mb-4 text-sm text-white/85">
         Prices are indicative. The final price is set in your account currency when you place the
         order.
       </p>
@@ -86,6 +114,14 @@ export function Catalogue({
           />
         ))}
       </ul>
+      <div className="mt-8 flex justify-center pb-4">
+        <Link
+          to="/cart"
+          className="btn-cta"
+        >
+          Go to cart
+        </Link>
+      </div>
     </>
   );
 }

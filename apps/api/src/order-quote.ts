@@ -93,6 +93,13 @@ export async function buildOrderQuote(
     allowSellingWhenOutOfStock: boolean;
   }[] = [];
 
+  const shortages: {
+    productId: string;
+    productName: string;
+    requested: number;
+    inStock: number;
+  }[] = [];
+
   for (const line of merged.lines) {
     const product = byId.get(line.productId);
     if (!product) {
@@ -107,15 +114,12 @@ export async function buildOrderQuote(
       };
     }
     if (!product.allowSellingWhenOutOfStock && product.inStock < line.quantity) {
-      return {
-        ok: false,
-        code: 'INSUFFICIENT_STOCK',
-        details: {
-          productId: product.id,
-          requested: line.quantity,
-          inStock: product.inStock,
-        },
-      };
+      shortages.push({
+        productId: product.id,
+        productName: product.name,
+        requested: line.quantity,
+        inStock: product.inStock,
+      });
     }
     prepared.push({
       productId: product.id,
@@ -126,6 +130,10 @@ export async function buildOrderQuote(
       inStock: product.inStock,
       allowSellingWhenOutOfStock: product.allowSellingWhenOutOfStock,
     });
+  }
+
+  if (shortages.length > 0) {
+    return { ok: false, code: 'INSUFFICIENT_STOCK', details: { items: shortages } };
   }
 
   const typedCode =

@@ -40,4 +40,8 @@ export const quoteErrorHttp: Record<
     status: 409,
     message: 'Order can no longer be refunded (concurrent update)',
   },
+  IDEMPOTENCY_PAYLOAD_MISMATCH: {
+    status: 409,
+    message: 'Idempotency-Key was already used with a different order payload',
+  },
 };

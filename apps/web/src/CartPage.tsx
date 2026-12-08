@@ -67,7 +67,7 @@ export function CartPage({
             <label className="flex items-center gap-2 text-sm">
               Qty
               <input
-                className="w-16 rounded border border-gray-300 px-2 py-1"
+                className="qty-input w-20 rounded border border-gray-300 px-2 py-1"
                 type="number"
                 min={1}
                 max={99}
@@ -82,14 +82,14 @@ export function CartPage({
         ))}
       </ul>
       <p className="mt-4 text-lg font-semibold">
-        Estimated subtotal (excl. VAT):{' '}
+        Estimated subtotal (excluding VAT):{' '}
         {missingPrice ? '—' : formatMoney(subtotal, currency)}
       </p>
       <p className="mt-1 text-sm text-gray-600">
-        Discount and VAT are calculated at checkout after you identify yourself.
+        Discount and VAT (value-added tax) are calculated at checkout after you identify yourself.
       </p>
       <Link
-        className="mt-6 inline-block rounded bg-gray-900 px-4 py-2 text-white"
+        className="btn-cta mt-6"
         to="/checkout"
       >
         Checkout
