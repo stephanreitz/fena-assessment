@@ -544,6 +544,25 @@ describe('POST /orders/:id/pay', () => {
       availableActions: ['pay_success', 'pay_failure'],
     });
   });
+
+  it('rejects pay when expiresAt is already past (A-12)', async () => {
+    const orderId = await createOpenOrder('pay-expired');
+    await db.order.update({
+      where: { id: orderId },
+      data: { expiresAt: new Date('2020-01-01T00:00:00.000Z') },
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: `/orders/${orderId}/pay`,
+      headers: {
+        'x-customer-email': 'declan.ie@example.com',
+        'content-type': 'application/json',
+      },
+      payload: { result: 'success' },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'ORDER_EXPIRED' } });
+  });
 });
 
 describe('POST /orders/:id/refund', () => {
