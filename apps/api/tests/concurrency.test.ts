@@ -69,6 +69,77 @@ describe('stock concurrency (D-19 scenario 3, D-14)', () => {
     const stock = (await db.product.findUniqueOrThrow({ where: { id: product.id } })).inStock;
     expect(stock).toBe(-1);
   });
+
+  // Prisma $transaction commits on a normal return — ok:false after decrement
+  // must abort (throw) or earlier lines leak stock.
+  it('rolls back earlier line stock when a later line loses the race', async () => {
+    await resetOrders();
+    const mug = await db.product.findFirstOrThrow({ where: { name: 'Ceramic Mug Set' } });
+    const lamp = await db.product.findFirstOrThrow({
+      where: { name: 'Designer Floor Lamp' },
+    });
+    await db.product.update({ where: { id: mug.id }, data: { inStock: 100 } });
+    await db.product.update({ where: { id: lamp.id }, data: { inStock: 1 } });
+
+    // Mug first so the loser decrements it before failing on the lamp.
+    const items = [
+      { productId: mug.id, quantity: 1 },
+      { productId: lamp.id, quantity: 1 },
+    ];
+    const [a, b] = await Promise.all([
+      createOrder(db, {
+        email: 'declan.ie@example.com',
+        items,
+        idempotencyKey: 'stock-rollback-a',
+      }),
+      createOrder(db, {
+        email: 'alice.gb@example.com',
+        items,
+        idempotencyKey: 'stock-rollback-b',
+      }),
+    ]);
+
+    expect([a, b].filter((r) => r.ok)).toHaveLength(1);
+    const loss = [a, b].find((r) => !r.ok);
+    expect(loss && !loss.ok && loss.code).toBe('INSUFFICIENT_STOCK');
+
+    const mugStock = (await db.product.findUniqueOrThrow({ where: { id: mug.id } })).inStock;
+    const lampStock = (await db.product.findUniqueOrThrow({ where: { id: lamp.id } })).inStock;
+    expect(lampStock).toBe(0);
+    expect(mugStock).toBe(99);
+  });
+
+  it('rolls back stock when the coupon is claimed by a concurrent create', async () => {
+    await resetOrders();
+    await db.discountCoupon.updateMany({
+      where: { code: 'WELCOME10', customer: { email: 'declan.ie@example.com' } },
+      data: { usedAt: null },
+    });
+    const mug = await db.product.findFirstOrThrow({ where: { name: 'Ceramic Mug Set' } });
+    await db.product.update({ where: { id: mug.id }, data: { inStock: 100 } });
+
+    const [a, b] = await Promise.all([
+      createOrder(db, {
+        email: 'declan.ie@example.com',
+        items: [{ productId: mug.id, quantity: 1 }],
+        couponCode: 'WELCOME10',
+        idempotencyKey: 'coupon-rollback-a',
+      }),
+      createOrder(db, {
+        email: 'declan.ie@example.com',
+        items: [{ productId: mug.id, quantity: 1 }],
+        couponCode: 'WELCOME10',
+        idempotencyKey: 'coupon-rollback-b',
+      }),
+    ]);
+
+    expect([a, b].filter((r) => r.ok)).toHaveLength(1);
+    const loss = [a, b].find((r) => !r.ok);
+    expect(loss && !loss.ok && loss.code).toBe('COUPON_ALREADY_USED');
+
+    const mugStock = (await db.product.findUniqueOrThrow({ where: { id: mug.id } })).inStock;
+    expect(mugStock).toBe(99);
+  });
 });
 
 describe('pay vs expiry race (D-19 scenario 4)', () => {

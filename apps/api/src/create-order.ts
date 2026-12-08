@@ -49,6 +49,27 @@ export type CreateOrderResult =
   | { ok: true; order: CreatedOrder; reused: boolean }
   | { ok: false; code: CreateOrderRejectionCode; details?: unknown };
 
+type CreateOrderRejection = Extract<CreateOrderResult, { ok: false }>;
+
+/**
+ * Prisma interactive transactions commit on a normal return. Returning
+ * `{ ok: false }` after stock/coupon writes would leak those side effects —
+ * throw so the transaction rolls back, then map back to CreateOrderResult.
+ */
+class CreateOrderTransactionReject extends Error {
+  readonly result: CreateOrderRejection;
+
+  constructor(result: CreateOrderRejection) {
+    super(result.code);
+    this.name = 'CreateOrderTransactionReject';
+    this.result = result;
+  }
+}
+
+function rejectCreate(result: CreateOrderRejection): never {
+  throw new CreateOrderTransactionReject(result);
+}
+
 /** Same Idempotency-Key must replay the same merged items + coupon (D-14). */
 function sameCreatePayload(
   order: CreatedOrder,
@@ -136,7 +157,7 @@ export async function createOrder(
         where: { email: input.email },
         select: { id: true },
       });
-      if (!customer) return { ok: false as const, code: 'CUSTOMER_NOT_FOUND' as const };
+      if (!customer) rejectCreate({ ok: false, code: 'CUSTOMER_NOT_FOUND' });
 
       const existing = await tx.idempotencyRecord.findUnique({
         where: {
@@ -146,7 +167,7 @@ export async function createOrder(
       if (existing) {
         const order = await loadCreatedOrder(tx, existing.orderId);
         if (!sameCreatePayload(order, input.items, input.couponCode)) {
-          return { ok: false as const, code: 'IDEMPOTENCY_PAYLOAD_MISMATCH' as const };
+          rejectCreate({ ok: false, code: 'IDEMPOTENCY_PAYLOAD_MISMATCH' });
         }
         return { ok: true as const, reused: true, order };
       }
@@ -156,7 +177,7 @@ export async function createOrder(
         items: input.items,
         couponCode: input.couponCode,
       });
-      if (!quoted.ok) return quoted;
+      if (!quoted.ok) rejectCreate(quoted);
 
       const { quote } = quoted;
 
@@ -175,9 +196,9 @@ export async function createOrder(
             where: { id: line.productId },
             select: { inStock: true, name: true },
           });
-          return {
-            ok: false as const,
-            code: 'INSUFFICIENT_STOCK' as const,
+          rejectCreate({
+            ok: false,
+            code: 'INSUFFICIENT_STOCK',
             details: {
               items: [
                 {
@@ -188,7 +209,7 @@ export async function createOrder(
                 },
               ],
             },
-          };
+          });
         }
       }
 
@@ -198,7 +219,7 @@ export async function createOrder(
           data: { usedAt: now },
         });
         if (marked.count === 0) {
-          return { ok: false as const, code: 'COUPON_ALREADY_USED' as const };
+          rejectCreate({ ok: false, code: 'COUPON_ALREADY_USED' });
         }
       }
 
@@ -263,6 +284,8 @@ export async function createOrder(
       };
     });
   } catch (error) {
+    if (error instanceof CreateOrderTransactionReject) return error.result;
+
     // Parallel create with the same key: the loser reads the winner's order.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       const customer = await db.customer.findUnique({
