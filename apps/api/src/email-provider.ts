@@ -28,7 +28,10 @@ export function createSimulatedEmailProvider(options: {
         );
       }
       log(
-        `[email] to=${email.toAddress} subject=${JSON.stringify(email.subject)} bodyChars=${email.bodyText.length}`,
+        [
+          `[email] to=${email.toAddress} subject=${JSON.stringify(email.subject)} bodyChars=${email.bodyText.length}`,
+          email.bodyText,
+        ].join('\n'),
       );
     },
   };

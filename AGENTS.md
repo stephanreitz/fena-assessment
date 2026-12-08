@@ -8,7 +8,6 @@ conventions for the coding agent only.
   `docs/decisions.md`. Private detail: `docs/ignore/`.
 - Shared docs stay minimal (§8 only): `README.md`, `docs/architecture.md`,
   `docs/decisions.md`, `docs/ai-usage.md`.
-- Code/commits/shareable docs in English; `docs/ignore/` in Portuguese.
 - Business-rule TDD (Red/Green) for pricing/VAT/coupons/status/expiry; remind
   before those commits. Prefer real DB in tests; mock only email/clock.
 - Record notable AI interactions in `docs/ai-usage.md` (no secrets).

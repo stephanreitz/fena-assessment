@@ -21,8 +21,9 @@ Vite, TanStack Query.
 
 ## Setup (§8.2)
 
-Needs Node.js 22 (`.nvmrc`) and Docker. No `.env` required: defaults match
-Compose. Optional overrides: copy [`.env.example`](.env.example) to `.env`.
+Needs **Node.js 22 and npm 22** (`.nvmrc`) plus Docker. No `.env` required:
+defaults match Compose. Optional overrides: copy [`.env.example`](.env.example)
+to `.env`.
 
 ```bash
 docker compose up -d   # PostgreSQL on host port 5433
@@ -48,7 +49,13 @@ Optional env (see `.env.example`): `DATABASE_URL`, `API_PORT`, `DB_PORT`,
 fail then pay → refund. Order detail polls while payable; My orders refetches on focus.
 
 **Expiry demo:** `ORDER_EXPIRY_MINUTES=1 EXPIRY_SCAN_INTERVAL_MS=2000 npm run dev`.
-**Email retry demo:** `EMAIL_FAIL_TIMES=2 EMAIL_SCAN_INTERVAL_MS=2000 npm run dev` (watch worker logs).
+**Email demo:** after a successful payment, the worker prints the simulated
+confirmation email (recipient, subject, and full body text with order details)
+to its terminal.
+
+**Email retry demo:** `EMAIL_FAIL_TIMES=2 EMAIL_SCAN_INTERVAL_MS=2000 npm run dev`.
+The first two dispatch attempts fail on purpose; the worker retries later from
+the outbox and the order still stays `paid` the whole time.
 
 ## Testing (§8.5)
 
@@ -63,5 +70,11 @@ npm test               # API + web (Vitest)
 Risk-based Vitest: pure pricing/VAT/coupon rules; real PostgreSQL for stock and
 pay-vs-expiry races; Fastify `inject()` for the API; a little React Testing Library.
 Priority: money, coupons, concurrency, expiry, email retries, single refund.
+
+For §7.3, the email provider is intentionally simulated locally: there is no
+real mailbox delivery, but the full confirmation email content is written to the
+worker log. Temporary failures are handled through the outbox + retries, so
+payment completion does not wait for email delivery and notifications are not
+lost on a transient failure.
 
 **Not automated:** browser E2E, visual polish, formal a11y, load.
