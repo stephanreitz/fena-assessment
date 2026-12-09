@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeOrderItems } from '../src/order-items';
+import { mergeOrderItems } from '../src/domain/order-items';
 
 describe('mergeOrderItems (A-09)', () => {
   it('merges duplicate product ids by summing quantities', () => {

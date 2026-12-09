@@ -4,7 +4,7 @@ import {
   applyPayFailure,
   applyPaySuccess,
   type OrderState,
-} from '../src/order-status';
+} from '../src/domain/order-status';
 
 // A-10 / A-11 / A-12: pure status transitions for pay and expiry.
 
@@ -36,15 +36,17 @@ describe('applyPaySuccess', () => {
   });
 
   it('rejects when already paid', () => {
-    expect(
-      applyPaySuccess({ orderStatus: 'completed', paymentStatus: 'paid' }),
-    ).toEqual({ ok: false, code: 'ORDER_NOT_PAYABLE' });
+    expect(applyPaySuccess({ orderStatus: 'completed', paymentStatus: 'paid' })).toEqual({
+      ok: false,
+      code: 'ORDER_NOT_PAYABLE',
+    });
   });
 
   it('rejects when expired', () => {
-    expect(
-      applyPaySuccess({ orderStatus: 'cancelled', paymentStatus: 'expired' }),
-    ).toEqual({ ok: false, code: 'ORDER_NOT_PAYABLE' });
+    expect(applyPaySuccess({ orderStatus: 'cancelled', paymentStatus: 'expired' })).toEqual({
+      ok: false,
+      code: 'ORDER_NOT_PAYABLE',
+    });
   });
 });
 
@@ -66,9 +68,10 @@ describe('applyPayFailure', () => {
   });
 
   it('rejects when not payable', () => {
-    expect(
-      applyPayFailure({ orderStatus: 'completed', paymentStatus: 'paid' }),
-    ).toEqual({ ok: false, code: 'ORDER_NOT_PAYABLE' });
+    expect(applyPayFailure({ orderStatus: 'completed', paymentStatus: 'paid' })).toEqual({
+      ok: false,
+      code: 'ORDER_NOT_PAYABLE',
+    });
   });
 });
 
@@ -102,10 +105,7 @@ describe('applyExpire', () => {
 
   it('rejects expiry when already paid', () => {
     expect(
-      applyExpire(
-        { orderStatus: 'completed', paymentStatus: 'paid' },
-        { now, expiresAt: past },
-      ),
+      applyExpire({ orderStatus: 'completed', paymentStatus: 'paid' }, { now, expiresAt: past }),
     ).toEqual({ ok: false, code: 'ORDER_NOT_EXPIREABLE' });
   });
 });

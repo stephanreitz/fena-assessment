@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateCoupon, normalizeCouponCode } from '../src/coupons';
+import { evaluateCoupon, normalizeCouponCode } from '../src/domain/coupons';
 
 // A-07: belong to customer (caller loads by customer); not expired; single use;
 // category match or null=all; case-insensitive code; invalid → reject with code.
@@ -42,9 +42,10 @@ describe('evaluateCoupon', () => {
   });
 
   it('rejects when the coupon was not found for the customer', () => {
-    expect(
-      evaluateCoupon({ coupon: null, lineCategories: furnitureCart }),
-    ).toEqual({ ok: false, code: 'COUPON_NOT_FOUND' });
+    expect(evaluateCoupon({ coupon: null, lineCategories: furnitureCart })).toEqual({
+      ok: false,
+      code: 'COUPON_NOT_FOUND',
+    });
   });
 
   it('rejects an expired coupon', () => {

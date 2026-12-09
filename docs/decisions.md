@@ -10,9 +10,12 @@ required reading.
 | Repo | npm workspaces (`apps/api`, `apps/web`) | One clone, one install |
 | Runtime | Node 22 + TypeScript strict | Assessment stack; catch money/status mistakes early |
 | API | Fastify + zod | Small surface, solid validation, easy `inject()` tests |
-| DB | PostgreSQL 17 (Docker) + Prisma | Fits orders/stock; migrations without hand-rolled SQL |
-| Processes | API + separate worker | Expiry/email independent of HTTP; multi-instance ready |
-| Async | DB outbox / due rows (no local broker) | Durable intent; broker is a production relay |
+| DB | PostgreSQL 17 (Docker) + `pg` with explicit SQL | Atomic and conditional statements are visible in the code; no generated client to keep in sync |
+| Architecture | Domain, ports and adapters | Rules and use cases do not import the driver; a database change rewrites `persistence/` only |
+| Schema | One SQL migration + small runner (`schema_migrations`) | Simple and reviewable; each file runs in a transaction |
+| Times | `timestamptz` (absolute instants) | Correct across time zones; the earlier Prisma `timestamp` had no zone |
+| Processes | API + one job process (worker), same codebase | Expiry/email independent of HTTP; no extra service; multi-instance ready |
+| Async | PostgreSQL is the queue: outbox rows claimed with `FOR UPDATE SKIP LOCKED` | No broker and no scheduler service; a relay to a managed queue is a production option, not a requirement |
 | Expiry | Periodic scan + conditional `UPDATE` | Safe with several workers |
 | Money | Integer minor units; pure helpers | No floats; VAT after discount (GB 20% / IE 23%) |
 | Stock | Conditional decrement in a transaction | Prevents oversell |
@@ -48,10 +51,11 @@ required reading.
 - Expiry may lag one scan (and processes due rows one transaction at a time — fine for demo scale)
 - List refresh on focus only (no list polling)
 - No provider webhooks
-- In-process outbox poll
+- Outbox polled on an interval (no push); a relay to a managed queue is optional if scale ever requires it
 - No browser E2E
 - No API rate limiting locally
 - No dedicated CORS locally (API binds `127.0.0.1`; web uses the Vite `/api` proxy — add both before exposing the API; see architecture readiness)
+- Migrations are forward-only; the earlier Prisma history was squashed into `0001_init.sql`
 - `GET /products` is unpaginated (acceptable for the small seed catalogue)
 
 Production must-haves: [architecture.md](architecture.md#production-readiness).

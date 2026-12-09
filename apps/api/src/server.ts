@@ -1,14 +1,15 @@
-import { buildApp } from './app';
+import { createDatabase } from './adapters/postgres-database';
 import { config } from './config';
-import { createDb } from './db';
+import { buildApp } from './http/app';
 
-const db = createDb();
+// Composition root for the HTTP API: the PostgreSQL adapter is wired in here, nowhere else.
+const db = createDatabase(config.databaseUrl);
 const app = buildApp({ db, logger: true });
 
 // Restarts and deployments send SIGTERM: stop accepting requests, finish the running ones.
 async function shutdown() {
   await app.close();
-  await db.$disconnect();
+  await db.close();
   process.exit(0);
 }
 process.on('SIGINT', shutdown);

@@ -11,5 +11,3 @@ conventions for the coding agent only.
 - Business-rule TDD (Red/Green) for pricing/VAT/coupons/status/expiry; remind
   before those commits. Prefer real DB in tests; mock only email/clock.
 - Record notable AI interactions in `docs/ai-usage.md` (no secrets).
-
-Full historical agent rules: `docs/ignore/AGENTS-full.md`.

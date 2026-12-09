@@ -4,7 +4,7 @@ Orders for an existing e-commerce app: catalogue/cart, VAT and coupons, payment
 simulation with expiry, confirmation email with retries, full refunds, and
 order management.
 
-**Stack:** Node 22, TypeScript, Fastify, Prisma, PostgreSQL 17 (Docker), React,
+**Stack:** Node 22, TypeScript, Fastify, PostgreSQL 17 (Docker) with `pg` and explicit SQL, React,
 Vite, TanStack Query.
 
 ## Deliverables
@@ -21,7 +21,7 @@ Vite, TanStack Query.
 
 ## Setup (§8.2)
 
-Needs **Node.js 22 and npm 22** (`.nvmrc`) plus Docker. No `.env` required:
+Needs **Node.js 22** (`.nvmrc`) plus Docker. No `.env` required:
 defaults match Compose. Optional overrides: copy [`.env.example`](.env.example)
 to `.env`.
 
@@ -37,7 +37,11 @@ Open http://localhost:5173 (API `:3001`; `/api` proxied).
 | ------------------------------------ | ------------------------------------------- |
 | `npm test`                           | API + web tests (API uses `orders_test` DB) |
 | `npm run typecheck` / `npm run lint` | TypeScript / ESLint                         |
-| `npm run db:reset`                   | Recreate DB and reload seed                 |
+| `npm run db:reset`                   | Recreate DB, apply migrations, reload seed                 |
+
+**Upgrading a database created before the `pg` change:** run `npm run db:reset`
+once. It drops the local `orders` database, applies the migrations and reloads
+the seed. Fresh clones need no extra step.
 
 Optional env (see `.env.example`): `DATABASE_URL`, `API_PORT`, `DB_PORT`,
 `ORDER_EXPIRY_MINUTES` (10), `EXPIRY_SCAN_INTERVAL_MS` /
@@ -66,6 +70,8 @@ database):
 docker compose up -d   # if not already running
 npm test               # API + web (Vitest)
 ```
+
+API tests recreate `orders_test` from the migrations on every run.
 
 Risk-based Vitest: pure pricing/VAT/coupon rules; real PostgreSQL for stock and
 pay-vs-expiry races; Fastify `inject()` for the API; a little React Testing Library.

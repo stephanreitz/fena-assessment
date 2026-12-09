@@ -1,33 +1,43 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createOrder } from '../src/create-order';
-import { createDb } from '../src/db';
-import { dispatchPendingEmails } from '../src/dispatch-emails';
-import { createSimulatedEmailProvider } from '../src/email-provider';
-import { expireOrderIfDue } from '../src/expire-orders';
-import { payOrder } from '../src/pay-order';
+import { afterAll, describe, expect, it } from 'vitest';
+import { createDatabase } from '../src/adapters/postgres-database';
+import { createSimulatedEmailProvider } from '../src/adapters/simulated-email-provider';
+import { createOrder } from '../src/use-cases/create-order';
+import { dispatchPendingEmails } from '../src/use-cases/dispatch-emails';
+import { expireOrderIfDue } from '../src/use-cases/expire-orders';
+import { payOrder } from '../src/use-cases/pay-order';
+import { TEST_DATABASE_URL } from './test-database';
+import {
+  clearOrders,
+  couponUsedAt,
+  customerCounters,
+  orderRow,
+  outboxRow,
+  resetCouponUsage,
+  setExpiresAt,
+  setStockById,
+  stockOf,
+} from './helpers';
 
-const db = createDb();
-
-beforeAll(async () => {
-  await db.$queryRaw`SELECT 1`;
-});
+const db = createDatabase(TEST_DATABASE_URL);
 
 afterAll(async () => {
-  await db.$disconnect();
+  await db.close();
 });
 
-async function resetOrders() {
-  await db.emailOutbox.deleteMany();
-  await db.idempotencyRecord.deleteMany();
-  await db.orderItem.deleteMany();
-  await db.order.deleteMany();
+async function productByName(name: string) {
+  const { rows } = await db.query<{ id: string; inStock: number }>(
+    `SELECT id, "inStock" FROM "Product" WHERE name = $1`,
+    [name],
+  );
+  if (!rows[0]) throw new Error(`missing seed product ${name}`);
+  return rows[0];
 }
 
 describe('stock concurrency (D-19 scenario 3, D-14)', () => {
   it('only one of two simultaneous buys of the last unit succeeds', async () => {
-    await resetOrders();
-    const mug = await db.product.findFirstOrThrow({ where: { name: 'Ceramic Mug Set' } });
-    await db.product.update({ where: { id: mug.id }, data: { inStock: 1 } });
+    await clearOrders(db);
+    const mug = await productByName('Ceramic Mug Set');
+    await setStockById(db, mug.id, 1);
 
     const [a, b] = await Promise.all([
       createOrder(db, {
@@ -49,16 +59,13 @@ describe('stock concurrency (D-19 scenario 3, D-14)', () => {
     const loss = losses[0];
     expect(loss && !loss.ok && loss.code).toBe('INSUFFICIENT_STOCK');
 
-    const stock = (await db.product.findUniqueOrThrow({ where: { id: mug.id } })).inStock;
-    expect(stock).toBe(0);
+    expect(await stockOf(db, mug.id)).toBe(0);
   });
 
   it('creates when allowSellingWhenOutOfStock even at zero stock', async () => {
-    await resetOrders();
-    const product = await db.product.findFirstOrThrow({
-      where: { name: 'Pre-order Monitor' },
-    });
-    await db.product.update({ where: { id: product.id }, data: { inStock: 0 } });
+    await clearOrders(db);
+    const product = await productByName('Pre-order Monitor');
+    await setStockById(db, product.id, 0);
 
     const created = await createOrder(db, {
       email: 'alice.gb@example.com',
@@ -66,20 +73,17 @@ describe('stock concurrency (D-19 scenario 3, D-14)', () => {
       idempotencyKey: 'oversell-1',
     });
     expect(created.ok).toBe(true);
-    const stock = (await db.product.findUniqueOrThrow({ where: { id: product.id } })).inStock;
-    expect(stock).toBe(-1);
+    expect(await stockOf(db, product.id)).toBe(-1);
   });
 
-  // Prisma $transaction commits on a normal return — ok:false after decrement
-  // must abort (throw) or earlier lines leak stock.
+  // The transaction commits when its callback returns, so a losing create must throw to roll back
+  // the stock it already decremented, or earlier lines would leak stock.
   it('rolls back earlier line stock when a later line loses the race', async () => {
-    await resetOrders();
-    const mug = await db.product.findFirstOrThrow({ where: { name: 'Ceramic Mug Set' } });
-    const lamp = await db.product.findFirstOrThrow({
-      where: { name: 'Designer Floor Lamp' },
-    });
-    await db.product.update({ where: { id: mug.id }, data: { inStock: 100 } });
-    await db.product.update({ where: { id: lamp.id }, data: { inStock: 1 } });
+    await clearOrders(db);
+    const mug = await productByName('Ceramic Mug Set');
+    const lamp = await productByName('Designer Floor Lamp');
+    await setStockById(db, mug.id, 100);
+    await setStockById(db, lamp.id, 1);
 
     // Mug first so the loser decrements it before failing on the lamp.
     const items = [
@@ -103,20 +107,15 @@ describe('stock concurrency (D-19 scenario 3, D-14)', () => {
     const loss = [a, b].find((r) => !r.ok);
     expect(loss && !loss.ok && loss.code).toBe('INSUFFICIENT_STOCK');
 
-    const mugStock = (await db.product.findUniqueOrThrow({ where: { id: mug.id } })).inStock;
-    const lampStock = (await db.product.findUniqueOrThrow({ where: { id: lamp.id } })).inStock;
-    expect(lampStock).toBe(0);
-    expect(mugStock).toBe(99);
+    expect(await stockOf(db, lamp.id)).toBe(0);
+    expect(await stockOf(db, mug.id)).toBe(99);
   });
 
   it('rolls back stock when the coupon is claimed by a concurrent create', async () => {
-    await resetOrders();
-    await db.discountCoupon.updateMany({
-      where: { code: 'WELCOME10', customer: { email: 'declan.ie@example.com' } },
-      data: { usedAt: null },
-    });
-    const mug = await db.product.findFirstOrThrow({ where: { name: 'Ceramic Mug Set' } });
-    await db.product.update({ where: { id: mug.id }, data: { inStock: 100 } });
+    await clearOrders(db);
+    await resetCouponUsage(db);
+    const mug = await productByName('Ceramic Mug Set');
+    await setStockById(db, mug.id, 100);
 
     const [a, b] = await Promise.all([
       createOrder(db, {
@@ -137,23 +136,17 @@ describe('stock concurrency (D-19 scenario 3, D-14)', () => {
     const loss = [a, b].find((r) => !r.ok);
     expect(loss && !loss.ok && loss.code).toBe('COUPON_ALREADY_USED');
 
-    const mugStock = (await db.product.findUniqueOrThrow({ where: { id: mug.id } })).inStock;
-    expect(mugStock).toBe(99);
+    expect(await stockOf(db, mug.id)).toBe(99);
   });
 });
 
 describe('pay vs expiry race (D-19 scenario 4)', () => {
   it('exactly one of concurrent pay-success and expire wins', async () => {
-    await resetOrders();
-    await db.product.updateMany({
-      where: { name: 'Ceramic Mug Set' },
-      data: { inStock: 100 },
-    });
-    const mug = await db.product.findFirstOrThrow({ where: { name: 'Ceramic Mug Set' } });
-    const stockBefore = mug.inStock;
-    const customerBefore = await db.customer.findUniqueOrThrow({
-      where: { email: 'declan.ie@example.com' },
-    });
+    await clearOrders(db);
+    const mug = await productByName('Ceramic Mug Set');
+    await setStockById(db, mug.id, 100);
+    const stockBefore = 100;
+    const customerBefore = await customerCounters(db, 'declan.ie@example.com');
 
     const created = await createOrder(db, {
       email: 'declan.ie@example.com',
@@ -163,12 +156,8 @@ describe('pay vs expiry race (D-19 scenario 4)', () => {
     if (!created.ok) throw new Error('create failed');
 
     // Pay sees now < expiresAt; expire sees now >= expiresAt. Both race on
-    // the conditional updateMany (D-14); only one side effect path wins.
-    const expiresAt = new Date('2026-12-06T11:00:00.000Z');
-    await db.order.update({
-      where: { id: created.order.id },
-      data: { expiresAt },
-    });
+    // the conditional status update (D-14); only one side effect path wins.
+    await setExpiresAt(db, created.order.id, new Date('2026-12-06T11:00:00.000Z'));
     const payNow = new Date('2026-12-06T10:59:00.000Z');
     const expireNow = new Date('2026-12-06T11:01:00.000Z');
 
@@ -186,11 +175,9 @@ describe('pay vs expiry race (D-19 scenario 4)', () => {
     const expireWon = expired === true;
     expect(payWon !== expireWon).toBe(true);
 
-    const order = await db.order.findUniqueOrThrow({ where: { id: created.order.id } });
-    const stockAfter = (await db.product.findUniqueOrThrow({ where: { id: mug.id } })).inStock;
-    const customerAfter = await db.customer.findUniqueOrThrow({
-      where: { email: 'declan.ie@example.com' },
-    });
+    const order = await orderRow(db, created.order.id);
+    const stockAfter = await stockOf(db, mug.id);
+    const customerAfter = await customerCounters(db, 'declan.ie@example.com');
 
     if (payWon) {
       expect(order).toMatchObject({ paymentStatus: 'paid', orderStatus: 'completed' });
@@ -208,17 +195,12 @@ describe('pay vs expiry race (D-19 scenario 4)', () => {
 
 describe('concurrent expire workers (D-19 scenario 5)', () => {
   it('two expire calls apply side effects only once', async () => {
-    await resetOrders();
-    await db.discountCoupon.updateMany({ data: { usedAt: null } });
-    await db.product.updateMany({
-      where: { name: 'Ceramic Mug Set' },
-      data: { inStock: 100 },
-    });
-    const mug = await db.product.findFirstOrThrow({ where: { name: 'Ceramic Mug Set' } });
-    const stockBefore = mug.inStock;
-    const customerBefore = await db.customer.findUniqueOrThrow({
-      where: { email: 'declan.ie@example.com' },
-    });
+    await clearOrders(db);
+    await resetCouponUsage(db);
+    const mug = await productByName('Ceramic Mug Set');
+    await setStockById(db, mug.id, 100);
+    const stockBefore = 100;
+    const customerBefore = await customerCounters(db, 'declan.ie@example.com');
 
     const created = await createOrder(db, {
       email: 'declan.ie@example.com',
@@ -228,10 +210,7 @@ describe('concurrent expire workers (D-19 scenario 5)', () => {
     });
     if (!created.ok) throw new Error('create failed');
 
-    await db.order.update({
-      where: { id: created.order.id },
-      data: { expiresAt: new Date('2020-01-01T00:00:00.000Z') },
-    });
+    await setExpiresAt(db, created.order.id, new Date('2020-01-01T00:00:00.000Z'));
     const now = new Date('2026-12-06T12:00:00.000Z');
 
     const [a, b] = await Promise.all([
@@ -240,30 +219,19 @@ describe('concurrent expire workers (D-19 scenario 5)', () => {
     ]);
 
     expect([a, b].filter(Boolean)).toHaveLength(1);
+    expect(await stockOf(db, mug.id)).toBe(stockBefore);
 
-    const stockAfter = (await db.product.findUniqueOrThrow({ where: { id: mug.id } })).inStock;
-    expect(stockAfter).toBe(stockBefore);
-
-    const customerAfter = await db.customer.findUniqueOrThrow({
-      where: { email: 'declan.ie@example.com' },
-    });
+    const customerAfter = await customerCounters(db, 'declan.ie@example.com');
     expect(customerAfter.abandonedOrdersCount).toBe(customerBefore.abandonedOrdersCount + 1);
-
-    const coupon = await db.discountCoupon.findFirstOrThrow({
-      where: { code: 'WELCOME10', customer: { email: 'declan.ie@example.com' } },
-    });
-    expect(coupon.usedAt).toBeNull();
+    expect(await couponUsedAt(db, 'declan.ie@example.com', 'WELCOME10')).toBeNull();
   });
 });
 
 describe('concurrent email dispatch (D-19 scenario 6)', () => {
   it('two dispatchers send a pending outbox row only once', async () => {
-    await resetOrders();
-    await db.product.updateMany({
-      where: { name: 'Ceramic Mug Set' },
-      data: { inStock: 100 },
-    });
-    const mug = await db.product.findFirstOrThrow({ where: { name: 'Ceramic Mug Set' } });
+    await clearOrders(db);
+    const mug = await productByName('Ceramic Mug Set');
+    await setStockById(db, mug.id, 100);
     const created = await createOrder(db, {
       email: 'declan.ie@example.com',
       items: [{ productId: mug.id, quantity: 1 }],
@@ -277,20 +245,16 @@ describe('concurrent email dispatch (D-19 scenario 6)', () => {
     });
     if (!paid.ok) throw new Error('pay failed');
 
-    const provider = createSimulatedEmailProvider({ failTimes: 0 });
+    const provider = createSimulatedEmailProvider({ failTimes: 0, log: () => undefined });
     const [r1, r2] = await Promise.all([
       dispatchPendingEmails(db, provider),
       dispatchPendingEmails(db, provider),
     ]);
 
-    const sent = r1.sent + r2.sent;
-    const claimed = r1.claimed + r2.claimed;
-    expect(sent).toBe(1);
-    expect(claimed).toBe(1);
+    expect(r1.sent + r2.sent).toBe(1);
+    expect(r1.claimed + r2.claimed).toBe(1);
 
-    const outbox = await db.emailOutbox.findUniqueOrThrow({
-      where: { orderId: created.order.id },
-    });
+    const outbox = await outboxRow(db, created.order.id);
     expect(outbox.status).toBe('sent');
   });
 });

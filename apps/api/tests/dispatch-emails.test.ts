@@ -1,38 +1,35 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createOrder } from '../src/create-order';
-import { createDb } from '../src/db';
-import { dispatchPendingEmails } from '../src/dispatch-emails';
-import { EMAIL_MAX_ATTEMPTS } from '../src/email-backoff';
-import { createSimulatedEmailProvider } from '../src/email-provider';
-import { payOrder } from '../src/pay-order';
+import { afterAll, describe, expect, it } from 'vitest';
+import { createSimulatedEmailProvider } from '../src/adapters/simulated-email-provider';
+import { createDatabase } from '../src/adapters/postgres-database';
+import { EMAIL_MAX_ATTEMPTS } from '../src/domain/email-backoff';
+import { createOrder } from '../src/use-cases/create-order';
+import { dispatchPendingEmails } from '../src/use-cases/dispatch-emails';
+import { payOrder } from '../src/use-cases/pay-order';
+import { TEST_DATABASE_URL } from './test-database';
+import {
+  clearOrders,
+  orderRow,
+  outboxRow,
+  resetCouponUsage,
+  setOutboxNextAttempt,
+  setStockByName,
+  productIdByName,
+} from './helpers';
 
-const db = createDb();
-
-beforeAll(async () => {
-  await db.$queryRaw`SELECT 1`;
-});
+const db = createDatabase(TEST_DATABASE_URL);
 
 afterAll(async () => {
-  await db.$disconnect();
+  await db.close();
 });
 
-async function reset() {
-  await db.emailOutbox.deleteMany();
-  await db.idempotencyRecord.deleteMany();
-  await db.orderItem.deleteMany();
-  await db.order.deleteMany();
-  await db.product.updateMany({
-    where: { name: 'Ceramic Mug Set' },
-    data: { inStock: 100 },
-  });
-}
-
 async function paidOrderWithOutbox(key: string) {
-  await reset();
-  const mug = await db.product.findFirstOrThrow({ where: { name: 'Ceramic Mug Set' } });
+  await clearOrders(db);
+  await resetCouponUsage(db);
+  await setStockByName(db, 'Ceramic Mug Set', 100);
+  const mug = await productIdByName(db, 'Ceramic Mug Set');
   const created = await createOrder(db, {
     email: 'declan.ie@example.com',
-    items: [{ productId: mug.id, quantity: 1 }],
+    items: [{ productId: mug, quantity: 1 }],
     idempotencyKey: key,
   });
   if (!created.ok) throw new Error('create failed');
@@ -54,59 +51,56 @@ describe('dispatchPendingEmails (D-11, A-15)', () => {
       log: (line) => logs.push(line),
     });
     const now = new Date('2026-12-06T15:00:00.000Z');
-    await db.emailOutbox.update({ where: { orderId }, data: { nextAttemptAt: now } });
+    await setOutboxNextAttempt(db, orderId, now);
 
     const result = await dispatchPendingEmails(db, provider, { now });
     expect(result).toMatchObject({ claimed: 1, sent: 1 });
-    const row = await db.emailOutbox.findUniqueOrThrow({ where: { orderId } });
+    const row = await outboxRow(db, orderId);
     expect(row.status).toBe('sent');
     expect(logs[0]).toContain('declan.ie@example.com');
 
-    const order = await db.order.findUniqueOrThrow({ where: { id: orderId } });
-    expect(order.paymentStatus).toBe('paid');
+    expect((await orderRow(db, orderId)).paymentStatus).toBe('paid');
   });
 
   it('retries after a simulated failure without changing payment', async () => {
     const orderId = await paidOrderWithOutbox('email-retry');
-    const provider = createSimulatedEmailProvider({ failTimes: 1 });
+    const provider = createSimulatedEmailProvider({ failTimes: 1, log: () => undefined });
     const now = new Date('2026-12-06T15:00:00.000Z');
-    await db.emailOutbox.update({ where: { orderId }, data: { nextAttemptAt: now } });
+    await setOutboxNextAttempt(db, orderId, now);
 
     const first = await dispatchPendingEmails(db, provider, { now });
     expect(first.failedTemporary).toBe(1);
-    let row = await db.emailOutbox.findUniqueOrThrow({ where: { orderId } });
+    let row = await outboxRow(db, orderId);
     expect(row.status).toBe('pending');
     expect(row.attempts).toBe(1);
     expect(row.nextAttemptAt.getTime()).toBeGreaterThan(now.getTime());
 
     const second = await dispatchPendingEmails(db, provider, { now: row.nextAttemptAt });
     expect(second.sent).toBe(1);
-    row = await db.emailOutbox.findUniqueOrThrow({ where: { orderId } });
+    row = await outboxRow(db, orderId);
     expect(row.status).toBe('sent');
 
-    const order = await db.order.findUniqueOrThrow({ where: { id: orderId } });
-    expect(order.paymentStatus).toBe('paid');
+    expect((await orderRow(db, orderId)).paymentStatus).toBe('paid');
   });
 
   it('marks permanent failure after max attempts', async () => {
     const orderId = await paidOrderWithOutbox('email-perm');
-    const provider = createSimulatedEmailProvider({ failTimes: EMAIL_MAX_ATTEMPTS });
+    const provider = createSimulatedEmailProvider({
+      failTimes: EMAIL_MAX_ATTEMPTS,
+      log: () => undefined,
+    });
     let now = new Date('2026-12-06T15:00:00.000Z');
 
     for (let i = 0; i < EMAIL_MAX_ATTEMPTS; i += 1) {
-      await db.emailOutbox.update({
-        where: { orderId },
-        data: { nextAttemptAt: now },
-      });
+      await setOutboxNextAttempt(db, orderId, now);
       await dispatchPendingEmails(db, provider, { now });
       now = new Date(now.getTime() + 3_600_000);
     }
 
-    const row = await db.emailOutbox.findUniqueOrThrow({ where: { orderId } });
+    const row = await outboxRow(db, orderId);
     expect(row.status).toBe('failed');
     expect(row.attempts).toBe(EMAIL_MAX_ATTEMPTS);
 
-    const order = await db.order.findUniqueOrThrow({ where: { id: orderId } });
-    expect(order.paymentStatus).toBe('paid');
+    expect((await orderRow(db, orderId)).paymentStatus).toBe('paid');
   });
 });

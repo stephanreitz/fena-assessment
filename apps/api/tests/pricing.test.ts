@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineNet, percentOf, priceOrder } from '../src/pricing';
+import { lineNet, percentOf, priceOrder } from '../src/domain/pricing';
 
 // Business rules A-08 / D-15: integers in minor units; round half-up after every percentage.
 // A-04: GB 20%, IE 23%. A-07: category coupon only matching lines; null category = all.

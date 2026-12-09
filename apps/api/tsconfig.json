@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["src", "prisma", "tests", "*.ts"]
+  "include": ["src", "tests", "*.ts"]
 }

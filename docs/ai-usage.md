@@ -30,6 +30,9 @@ another model’s advice).
 | 8 | Review | Review | Another model pushed a dense §8.3 diagram (VPC, full cloud) | I **kept** the high-level Mermaid; I applied only what strengthens §8.3 (node duties, webhook via LB, browser→PSP, legend, async arrows, runtime/secrets/backups) and **skipped** VPC detail |
 | 9 | Decision | Review | UI had manual Refresh on order / My orders (our D-18 escape hatch) | I asked whether the brief required it; it does not — I **removed** the buttons and kept poll + focus refetch |
 | 10 | Correction | Implementation | Security review found create-order `return {ok:false}` committing stock decrements | I confirmed the Prisma behaviour, insisted on **Red/Green**, and shipped the throw→rollback fix with concurrency tests |
+| 11 | Decision | Review | Proposed a managed queue + DLQ, a separate scheduler, and container/secret boxes in the §8.3 diagram | I **cut the moving parts**: PostgreSQL is the queue (outbox + `SKIP LOCKED`), one job process runs the interval jobs, and the managed pieces stay only in the production target |
+| 12 | Decision | Implementation | Prisma stayed as the default data layer (generated client, CLI, config file) | I **replaced** it with `pg` and explicit SQL behind a `Database` port: fewer couplings, no generated types in the domain, and the three high `npm audit` findings (CLI only) went away. I accepted writing the SQL and the migration runner myself |
+| 13 | Correction | Review | The diagram showed queue, DLQ, scheduler, containers and secrets that the code does not have | I required the diagram to **match the code**: one view for what runs today, and a separate production-target view for what is still to build |
 
 Stages covered: planning, requirements/research, implementation, review, and
 finding/fixing issues. This file is a curated sample for delivery — not a full

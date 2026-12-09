@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildConfirmationEmail } from '../src/confirmation-email';
+import { buildConfirmationEmail } from '../src/domain/confirmation-email';
 
 describe('buildConfirmationEmail (A-14)', () => {
   it('includes snapshot totals and line items in plain text', () => {

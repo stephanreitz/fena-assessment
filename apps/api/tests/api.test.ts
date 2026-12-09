@@ -1,14 +1,26 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildApp } from '../src/app';
-import { createDb } from '../src/db';
+import { createDatabase } from '../src/adapters/postgres-database';
+import { buildApp } from '../src/http/app';
+import { TEST_DATABASE_URL } from './test-database';
+import {
+  clearOrders,
+  couponUsedAt,
+  customerCounters,
+  outboxRow,
+  productIdByName,
+  resetCouponUsage,
+  setExpiresAt,
+  setStockByName,
+  stockOf,
+} from './helpers';
 
-const db = createDb();
+const db = createDatabase(TEST_DATABASE_URL);
 const app = buildApp({ db });
 
 beforeAll(() => app.ready());
 afterAll(async () => {
   await app.close();
-  await db.$disconnect();
+  await db.close();
 });
 
 describe('GET /health', () => {
@@ -108,12 +120,6 @@ type OrderRequestBody = {
 };
 
 describe('POST /orders/preview', () => {
-  const productIdByName = async (name: string) => {
-    const product = await db.product.findFirst({ where: { name } });
-    if (!product) throw new Error(`missing seed product ${name}`);
-    return product.id;
-  };
-
   const preview = (body: OrderRequestBody, email = 'alice.gb@example.com') =>
     app.inject({
       method: 'POST',
@@ -126,8 +132,8 @@ describe('POST /orders/preview', () => {
     });
 
   it('returns priced lines with GB VAT and a furniture coupon (A-08, A-07)', async () => {
-    const sofa = await productIdByName('Linen Sofa');
-    const headphones = await productIdByName('Wireless Headphones');
+    const sofa = await productIdByName(db, 'Linen Sofa');
+    const headphones = await productIdByName(db, 'Wireless Headphones');
     const response = await preview({
       items: [
         { productId: sofa, quantity: 1 },
@@ -152,7 +158,7 @@ describe('POST /orders/preview', () => {
   });
 
   it('rejects an expired coupon without changing totals path (A-07)', async () => {
-    const mug = await productIdByName('Ceramic Mug Set');
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const response = await preview({
       items: [{ productId: mug, quantity: 1 }],
       couponCode: 'OLD15',
@@ -162,7 +168,7 @@ describe('POST /orders/preview', () => {
   });
 
   it('rejects insufficient stock when selling out of stock is not allowed (A-06)', async () => {
-    const armchair = await productIdByName('Limited Edition Armchair');
+    const armchair = await productIdByName(db, 'Limited Edition Armchair');
     const response = await preview({
       items: [{ productId: armchair, quantity: 1 }],
     });
@@ -185,7 +191,7 @@ describe('POST /orders/preview', () => {
   });
 
   it('allows preview of a zero-stock product when selling out of stock is allowed', async () => {
-    const monitor = await productIdByName('Pre-order Monitor');
+    const monitor = await productIdByName(db, 'Pre-order Monitor');
     const response = await preview({
       items: [{ productId: monitor, quantity: 1 }],
     });
@@ -195,25 +201,11 @@ describe('POST /orders/preview', () => {
 });
 
 describe('POST /orders', () => {
-  const productIdByName = async (name: string) => {
-    const product = await db.product.findFirst({ where: { name } });
-    if (!product) throw new Error(`missing seed product ${name}`);
-    return product.id;
-  };
-
   const resetOrders = async () => {
-    await db.idempotencyRecord.deleteMany();
-    await db.orderItem.deleteMany();
-    await db.order.deleteMany();
-    await db.discountCoupon.updateMany({ data: { usedAt: null } });
-    await db.product.updateMany({
-      where: { name: 'Ceramic Mug Set' },
-      data: { inStock: 100 },
-    });
-    await db.product.updateMany({
-      where: { name: 'Designer Floor Lamp' },
-      data: { inStock: 1 },
-    });
+    await clearOrders(db);
+    await resetCouponUsage(db);
+    await setStockByName(db, 'Ceramic Mug Set', 100);
+    await setStockByName(db, 'Designer Floor Lamp', 1);
   };
 
   beforeAll(resetOrders);
@@ -232,12 +224,9 @@ describe('POST /orders', () => {
 
   it('creates an order, reserves stock and returns available actions (A-06, A-10)', async () => {
     await resetOrders();
-    const mug = await productIdByName('Ceramic Mug Set');
-    const before = await db.product.findUniqueOrThrow({ where: { id: mug } });
-    const response = await create(
-      { items: [{ productId: mug, quantity: 2 }] },
-      'create-mug-1',
-    );
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
+    const stockBefore = await stockOf(db, mug);
+    const response = await create({ items: [{ productId: mug, quantity: 2 }] }, 'create-mug-1');
     expect(response.statusCode).toBe(201);
     const body = response.json();
     expect(body).toMatchObject({
@@ -249,26 +238,24 @@ describe('POST /orders', () => {
       availableActions: ['pay_success', 'pay_failure'],
     });
     expect(body.totalPayableMinor).toBe(6888);
-    const after = await db.product.findUniqueOrThrow({ where: { id: mug } });
-    expect(after.inStock).toBe(before.inStock - 2);
+    expect(await stockOf(db, mug)).toBe(stockBefore - 2);
   });
 
   it('returns the same order for a repeated Idempotency-Key (D-14)', async () => {
     await resetOrders();
-    const mug = await productIdByName('Ceramic Mug Set');
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const payload = { items: [{ productId: mug, quantity: 1 }] };
     const first = await create(payload, 'idem-mug');
     const second = await create(payload, 'idem-mug');
     expect(first.statusCode).toBe(201);
     expect(second.statusCode).toBe(200);
     expect(second.json().id).toBe(first.json().id);
-    const after = await db.product.findUniqueOrThrow({ where: { id: mug } });
-    expect(after.inStock).toBe(99);
+    expect(await stockOf(db, mug)).toBe(99);
   });
 
   it('rejects reusing an Idempotency-Key with a different payload', async () => {
     await resetOrders();
-    const mug = await productIdByName('Ceramic Mug Set');
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const first = await create({ items: [{ productId: mug, quantity: 1 }] }, 'idem-mismatch');
     expect(first.statusCode).toBe(201);
     const second = await create({ items: [{ productId: mug, quantity: 2 }] }, 'idem-mismatch');
@@ -278,17 +265,14 @@ describe('POST /orders', () => {
 
   it('marks the coupon as used on create (A-07)', async () => {
     await resetOrders();
-    const mug = await productIdByName('Ceramic Mug Set');
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const response = await create(
       { items: [{ productId: mug, quantity: 1 }], couponCode: 'WELCOME10' },
       'coupon-once',
     );
     expect(response.statusCode).toBe(201);
     expect(response.json().couponCode).toBe('WELCOME10');
-    const coupon = await db.discountCoupon.findFirst({
-      where: { code: 'WELCOME10', customer: { email: 'declan.ie@example.com' } },
-    });
-    expect(coupon?.usedAt).not.toBeNull();
+    expect(await couponUsedAt(db, 'declan.ie@example.com', 'WELCOME10')).not.toBeNull();
 
     const again = await create(
       { items: [{ productId: mug, quantity: 1 }], couponCode: 'WELCOME10' },
@@ -299,7 +283,7 @@ describe('POST /orders', () => {
   });
 
   it('rejects a missing Idempotency-Key', async () => {
-    const mug = await productIdByName('Ceramic Mug Set');
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const response = await app.inject({
       method: 'POST',
       url: '/orders',
@@ -315,12 +299,6 @@ describe('POST /orders', () => {
 });
 
 describe('GET /orders (list)', () => {
-  const productIdByName = async (name: string) => {
-    const product = await db.product.findFirst({ where: { name } });
-    if (!product) throw new Error(`missing seed product ${name}`);
-    return product.id;
-  };
-
   const createOrder = async (email: string, key: string, productId: string) => {
     const response = await app.inject({
       method: 'POST',
@@ -337,16 +315,10 @@ describe('GET /orders (list)', () => {
   };
 
   it('lists the customer orders newest first with pagination (A-17)', async () => {
-    await db.idempotencyRecord.deleteMany();
-    await db.emailOutbox.deleteMany();
-    await db.orderItem.deleteMany();
-    await db.order.deleteMany();
-    await db.product.updateMany({
-      where: { name: 'Ceramic Mug Set' },
-      data: { inStock: 100 },
-    });
+    await clearOrders(db);
+    await setStockByName(db, 'Ceramic Mug Set', 100);
 
-    const mug = await productIdByName('Ceramic Mug Set');
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const first = await createOrder('declan.ie@example.com', 'list-a', mug);
     const second = await createOrder('declan.ie@example.com', 'list-b', mug);
     await createOrder('alice.gb@example.com', 'list-other', mug);
@@ -370,7 +342,7 @@ describe('GET /orders (list)', () => {
   });
 
   it('filters by paymentStatus', async () => {
-    const mug = await productIdByName('Ceramic Mug Set');
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const pending = await createOrder('declan.ie@example.com', 'list-filter-pending', mug);
     const paidOrder = await createOrder('declan.ie@example.com', 'list-filter-paid', mug);
     const pay = await app.inject({
@@ -397,22 +369,11 @@ describe('GET /orders (list)', () => {
 });
 
 describe('GET /orders/:id', () => {
-  const productIdByName = async (name: string) => {
-    const product = await db.product.findFirst({ where: { name } });
-    if (!product) throw new Error(`missing seed product ${name}`);
-    return product.id;
-  };
-
   it('returns the order snapshot for the owning customer', async () => {
-    await db.idempotencyRecord.deleteMany();
-    await db.orderItem.deleteMany();
-    await db.order.deleteMany();
-    await db.product.updateMany({
-      where: { name: 'Ceramic Mug Set' },
-      data: { inStock: 100 },
-    });
+    await clearOrders(db);
+    await setStockByName(db, 'Ceramic Mug Set', 100);
 
-    const mug = await productIdByName('Ceramic Mug Set');
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const created = await app.inject({
       method: 'POST',
       url: '/orders',
@@ -441,7 +402,7 @@ describe('GET /orders/:id', () => {
   });
 
   it('hides another customer order behind ORDER_NOT_FOUND (A-01)', async () => {
-    const mug = await productIdByName('Ceramic Mug Set');
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const created = await app.inject({
       method: 'POST',
       url: '/orders',
@@ -463,22 +424,10 @@ describe('GET /orders/:id', () => {
 });
 
 describe('POST /orders/:id/pay', () => {
-  const productIdByName = async (name: string) => {
-    const product = await db.product.findFirst({ where: { name } });
-    if (!product) throw new Error(`missing seed product ${name}`);
-    return product.id;
-  };
-
   const createOpenOrder = async (key: string) => {
-    await db.emailOutbox.deleteMany();
-    await db.idempotencyRecord.deleteMany();
-    await db.orderItem.deleteMany();
-    await db.order.deleteMany();
-    await db.product.updateMany({
-      where: { name: 'Ceramic Mug Set' },
-      data: { inStock: 100 },
-    });
-    const mug = await productIdByName('Ceramic Mug Set');
+    await clearOrders(db);
+    await setStockByName(db, 'Ceramic Mug Set', 100);
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const created = await app.inject({
       method: 'POST',
       url: '/orders',
@@ -494,9 +443,7 @@ describe('POST /orders/:id/pay', () => {
 
   it('marks the order paid, increments completedOrdersCount, and enqueues confirmation email (A-13, D-11)', async () => {
     const orderId = await createOpenOrder('pay-success');
-    const before = await db.customer.findUniqueOrThrow({
-      where: { email: 'declan.ie@example.com' },
-    });
+    const before = await customerCounters(db, 'declan.ie@example.com');
     const response = await app.inject({
       method: 'POST',
       url: `/orders/${orderId}/pay`,
@@ -512,18 +459,16 @@ describe('POST /orders/:id/pay', () => {
       paymentStatus: 'paid',
       availableActions: ['request_refund'],
     });
-    const after = await db.customer.findUniqueOrThrow({
-      where: { email: 'declan.ie@example.com' },
-    });
+    const after = await customerCounters(db, 'declan.ie@example.com');
     expect(after.completedOrdersCount).toBe(before.completedOrdersCount + 1);
-    const outbox = await db.emailOutbox.findUnique({ where: { orderId } });
+    const outbox = await outboxRow(db, orderId);
     expect(outbox).toMatchObject({
       toAddress: 'declan.ie@example.com',
       status: 'pending',
       attempts: 0,
     });
-    expect(outbox?.bodyText).toContain('Order ID:');
-    expect(outbox?.subject).toContain(orderId);
+    expect(outbox.bodyText).toContain('Order ID:');
+    expect(outbox.subject).toContain(orderId);
   });
 
   it('sets failed and keeps the order open for retry (A-11)', async () => {
@@ -547,10 +492,7 @@ describe('POST /orders/:id/pay', () => {
 
   it('rejects pay when expiresAt is already past (A-12)', async () => {
     const orderId = await createOpenOrder('pay-expired');
-    await db.order.update({
-      where: { id: orderId },
-      data: { expiresAt: new Date('2020-01-01T00:00:00.000Z') },
-    });
+    await setExpiresAt(db, orderId, new Date('2020-01-01T00:00:00.000Z'));
     const response = await app.inject({
       method: 'POST',
       url: `/orders/${orderId}/pay`,
@@ -566,23 +508,11 @@ describe('POST /orders/:id/pay', () => {
 });
 
 describe('POST /orders/:id/refund', () => {
-  const productIdByName = async (name: string) => {
-    const product = await db.product.findFirst({ where: { name } });
-    if (!product) throw new Error(`missing seed product ${name}`);
-    return product.id;
-  };
-
   const createPaidOrder = async (key: string) => {
-    await db.emailOutbox.deleteMany();
-    await db.idempotencyRecord.deleteMany();
-    await db.orderItem.deleteMany();
-    await db.order.deleteMany();
-    await db.discountCoupon.updateMany({ data: { usedAt: null } });
-    await db.product.updateMany({
-      where: { name: 'Ceramic Mug Set' },
-      data: { inStock: 100 },
-    });
-    const mug = await productIdByName('Ceramic Mug Set');
+    await clearOrders(db);
+    await resetCouponUsage(db);
+    await setStockByName(db, 'Ceramic Mug Set', 100);
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const created = await app.inject({
       method: 'POST',
       url: '/orders',
@@ -611,10 +541,8 @@ describe('POST /orders/:id/refund', () => {
 
   it('refunds a paid order, restores stock, keeps coupon used (A-16)', async () => {
     const { orderId, mug } = await createPaidOrder('refund-ok');
-    const stockBefore = (await db.product.findUniqueOrThrow({ where: { id: mug } })).inStock;
-    const customerBefore = await db.customer.findUniqueOrThrow({
-      where: { email: 'declan.ie@example.com' },
-    });
+    const stockBefore = await stockOf(db, mug);
+    const customerBefore = await customerCounters(db, 'declan.ie@example.com');
 
     const response = await app.inject({
       method: 'POST',
@@ -628,17 +556,10 @@ describe('POST /orders/:id/refund', () => {
       availableActions: [],
     });
 
-    const stockAfter = (await db.product.findUniqueOrThrow({ where: { id: mug } })).inStock;
-    expect(stockAfter).toBe(stockBefore + 2);
+    expect(await stockOf(db, mug)).toBe(stockBefore + 2);
+    expect(await couponUsedAt(db, 'declan.ie@example.com', 'WELCOME10')).not.toBeNull();
 
-    const coupon = await db.discountCoupon.findFirstOrThrow({
-      where: { code: 'WELCOME10', customer: { email: 'declan.ie@example.com' } },
-    });
-    expect(coupon.usedAt).not.toBeNull();
-
-    const customerAfter = await db.customer.findUniqueOrThrow({
-      where: { email: 'declan.ie@example.com' },
-    });
+    const customerAfter = await customerCounters(db, 'declan.ie@example.com');
     expect(customerAfter.completedOrdersCount).toBe(customerBefore.completedOrdersCount);
 
     const again = await app.inject({
@@ -651,15 +572,9 @@ describe('POST /orders/:id/refund', () => {
   });
 
   it('rejects refund of an unpaid order', async () => {
-    await db.emailOutbox.deleteMany();
-    await db.idempotencyRecord.deleteMany();
-    await db.orderItem.deleteMany();
-    await db.order.deleteMany();
-    await db.product.updateMany({
-      where: { name: 'Ceramic Mug Set' },
-      data: { inStock: 100 },
-    });
-    const mug = await productIdByName('Ceramic Mug Set');
+    await clearOrders(db);
+    await setStockByName(db, 'Ceramic Mug Set', 100);
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
     const created = await app.inject({
       method: 'POST',
       url: '/orders',

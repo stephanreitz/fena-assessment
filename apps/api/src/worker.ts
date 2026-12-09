@@ -1,17 +1,18 @@
+import { createSimulatedEmailProvider } from './adapters/simulated-email-provider';
+import { createDatabase } from './adapters/postgres-database';
 import { config } from './config';
-import { createDb } from './db';
-import { dispatchPendingEmails } from './dispatch-emails';
-import { createSimulatedEmailProvider } from './email-provider';
-import { expireUnpaidOrders } from './expire-orders';
+import { expireUnpaidOrders } from './use-cases/expire-orders';
+import { dispatchPendingEmails } from './use-cases/dispatch-emails';
 import { workerLog } from './worker-log';
 
-// Background worker (D-08, D-09, D-10, D-11). Named jobs run on intervals.
-const db = createDb();
+// Background job process (D-08, D-09, D-10, D-11): one loop, two jobs, same codebase as the API.
+// PostgreSQL is the queue, so several copies can run safely (row locks and conditional updates).
+const db = createDatabase(config.databaseUrl);
 const emailProvider = createSimulatedEmailProvider({
   failTimes: config.emailFailTimes,
 });
 
-await db.$queryRaw`SELECT 1`;
+await db.query('SELECT 1');
 workerLog('info', 'worker started', {
   job: 'bootstrap',
   expiryScanIntervalMs: config.expiryScanIntervalMs,
@@ -80,7 +81,7 @@ void runEmailPass();
 async function shutdown() {
   clearInterval(expireScan);
   clearInterval(emailScan);
-  await db.$disconnect();
+  await db.close();
   workerLog('info', 'worker stopped', { job: 'shutdown' });
   process.exit(0);
 }
