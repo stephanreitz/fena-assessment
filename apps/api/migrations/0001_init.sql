@@ -76,7 +76,7 @@ CREATE TABLE "OrderItem" (
   "vatMinor" INTEGER NOT NULL
 );
 
--- Idempotency-Key scope is the customer (D-14). One key maps to exactly one order.
+-- Idempotency-Key scope is the customer. One key maps to exactly one order.
 CREATE TABLE "IdempotencyRecord" (
   "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   "customerId" UUID NOT NULL REFERENCES "Customer" ("id") ON DELETE RESTRICT,
@@ -86,7 +86,7 @@ CREATE TABLE "IdempotencyRecord" (
   UNIQUE ("customerId", "key")
 );
 
--- Transactional outbox: one confirmation email per paid order, written in the payment transaction (D-11).
+-- Transactional outbox: one confirmation email per paid order, written in the payment transaction.
 CREATE TABLE "EmailOutbox" (
   "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   "orderId" UUID NOT NULL UNIQUE REFERENCES "Order" ("id") ON DELETE CASCADE,

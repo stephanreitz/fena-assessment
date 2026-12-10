@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 
 const HEADER = 'x-request-id';
 
-/** Accept or generate X-Request-Id; echo on the response; bind to request logs (D-22). */
+/** Accept or generate X-Request-Id; echo on the response; bind to request logs. */
 export function attachRequestId(app: FastifyInstance): void {
   app.addHook('onRequest', async (request, reply) => {
     const incoming = request.headers[HEADER];

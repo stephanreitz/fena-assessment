@@ -1,7 +1,7 @@
 import type { Queryable } from '../ports/database';
 import { rowsOf } from './rows';
 
-// Transactional outbox for confirmation emails (D-11). PostgreSQL is the queue: no broker.
+// Transactional outbox for confirmation emails. PostgreSQL is the queue: no broker.
 
 export type ClaimedEmailRow = {
   id: string;

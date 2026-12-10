@@ -9,15 +9,15 @@ Vite, TanStack Query.
 
 ## Deliverables
 
-| §                                                         | Where                                                             |
-| --------------------------------------------------------- | ----------------------------------------------------------------- |
+| §                                                         | Where                                                                                    |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | 8.1 Source code on GitHub                                 | [stephanreitz/fena-assessment](https://github.com/stephanreitz/fena-assessment) (`main`) |
-| 8.2 Setup instructions                                    | [below](#setup-82)                                                |
-| 8.3 Architecture (implemented / simulated / to introduce) | [docs/architecture.md](docs/architecture.md)                      |
-| 8.4 Decisions, assumptions, limitations                   | [docs/decisions.md](docs/decisions.md)                            |
-| 8.5 Tests                                                 | [below](#testing-85)                                              |
-| 8.6 Production readiness                                  | [docs/architecture.md](docs/architecture.md#production-readiness) |
-| 8.7 AI usage                                              | [docs/ai-usage.md](docs/ai-usage.md)                              |
+| 8.2 Setup instructions                                    | [below](#setup-82)                                                                       |
+| 8.3 Architecture (implemented / simulated / to introduce) | [docs/architecture.md](docs/architecture.md)                                             |
+| 8.4 Decisions, assumptions, limitations                   | [docs/decisions.md](docs/decisions.md)                                                   |
+| 8.5 Tests                                                 | [below](#testing-85)                                                                     |
+| 8.6 Production readiness                                  | [docs/architecture.md](docs/architecture.md#production-readiness)                        |
+| 8.7 AI usage                                              | [docs/ai-usage.md](docs/ai-usage.md)                                                     |
 
 ## Setup (§8.2)
 
@@ -37,17 +37,24 @@ Open http://localhost:5173 (API `:3001`; `/api` proxied).
 | ------------------------------------ | ------------------------------------------- |
 | `npm test`                           | API + web tests (API uses `orders_test` DB) |
 | `npm run typecheck` / `npm run lint` | TypeScript / ESLint                         |
-| `npm run db:reset`                   | Recreate DB, apply migrations, reload seed                 |
-
-**Upgrading a database created before the `pg` change:** run `npm run db:reset`
-once. It drops the local `orders` database, applies the migrations and reloads
-the seed. Fresh clones need no extra step.
+| `npm run db:reset`                   | Recreate DB, apply migrations, reload seed  |
 
 Optional env (see `.env.example`): `DATABASE_URL`, `API_PORT`, `DB_PORT`,
 `ORDER_EXPIRY_MINUTES` (10), `EXPIRY_SCAN_INTERVAL_MS` /
 `EMAIL_SCAN_INTERVAL_MS` (5000), `EMAIL_FAIL_TIMES` (0).
 
-**Seed:** `alice.gb@example.com` (GBP), `declan.ie@example.com` (EUR); coupon `WELCOME10` (Declan).
+**Seed (demo data):**
+
+| Customer                | Currency / VAT | Coupons                                                    |
+| ----------------------- | -------------- | ---------------------------------------------------------- |
+| `alice.gb@example.com`  | GBP / GB 20%   | `WELCOME10` (all), `SOFA20` (furniture), `OLD15` (expired) |
+| `brian.ie@example.com`  | EUR / IE 23%   | `TECH15` (electronics), `BLACK25` (expired)                |
+| `cara.gb@example.com`   | GBP / GB 20%   | none                                                       |
+| `declan.ie@example.com` | EUR / IE 23%   | `WELCOME10` (all)                                          |
+
+Products with edge cases: Smart Speaker (GBP price only), Desk Lamp (EUR price
+only), Limited Edition Armchair (out of stock), Pre-order Monitor (out of stock
+but sellable), Designer Floor Lamp (last unit), Ceramic Mug Set (no category).
 
 **Happy path:** catalogue → cart → checkout (email) → review → create → simulate
 fail then pay → refund. Order detail polls while payable; My orders refetches on focus.

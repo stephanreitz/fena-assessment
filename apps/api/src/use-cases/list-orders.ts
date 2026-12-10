@@ -27,7 +27,7 @@ export type ListOrdersResult =
   | { ok: true; orders: ListedOrder[]; page: number; pageSize: number; total: number }
   | { ok: false; code: 'CUSTOMER_NOT_FOUND' };
 
-/** Customer-scoped order list (A-17): offset page, optional paymentStatus, createdAt desc. */
+/** Customer-scoped order list: offset page, optional paymentStatus, createdAt desc. */
 export async function listOrders(db: Queryable, input: ListOrdersInput): Promise<ListOrdersResult> {
   const customer = await findCustomerByEmail(db, input.email);
   if (!customer) {

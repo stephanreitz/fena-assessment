@@ -20,8 +20,7 @@ function ProductCard({
 }) {
   const [quantity, setQuantity] = useState(1);
   const unavailable = product.priceMinor === null;
-  const cannotBuy =
-    unavailable || (product.inStock <= 0 && !product.allowSellingWhenOutOfStock);
+  const cannotBuy = unavailable || (product.inStock <= 0 && !product.allowSellingWhenOutOfStock);
 
   return (
     <li
@@ -106,19 +105,11 @@ export function Catalogue({
       </p>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {data.map((product) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            currency={currency}
-            onAdd={onAddToCart}
-          />
+          <ProductCard key={product.id} product={product} currency={currency} onAdd={onAddToCart} />
         ))}
       </ul>
       <div className="mt-8 flex justify-center pb-4">
-        <Link
-          to="/cart"
-          className="btn-cta"
-        >
+        <Link to="/cart" className="btn-cta">
           Go to cart
         </Link>
       </div>

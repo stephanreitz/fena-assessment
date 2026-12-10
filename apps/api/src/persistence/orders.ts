@@ -99,7 +99,7 @@ export async function insertOrderItems(
 
 /**
  * Loads an order with its items. With `customerId`, another customer's order is not found
- * (A-01: hidden behind ORDER_NOT_FOUND).
+ * (hidden behind ORDER_NOT_FOUND).
  */
 export async function findOrder(
   db: Queryable,
@@ -145,7 +145,7 @@ export async function findIdempotentOrderId(
   return row?.orderId ?? null;
 }
 
-/** Throws a UniqueViolationError when the same key is already stored for the customer (D-14). */
+/** Throws a UniqueViolationError when the same key is already stored for the customer. */
 export async function insertIdempotencyRecord(
   db: Queryable,
   customerId: string,
@@ -159,7 +159,7 @@ export async function insertIdempotencyRecord(
 }
 
 /**
- * Compare-and-set on the order status (D-14): the update applies only when the order is still in
+ * Compare-and-set on the order status: the update applies only when the order is still in
  * the expected state. Returns false when a concurrent request already moved it.
  */
 export async function transitionOrder(
@@ -179,7 +179,7 @@ export async function transitionOrder(
   return rowCount === 1;
 }
 
-/** Unpaid orders whose payment window has closed (D-10). */
+/** Unpaid orders whose payment window has closed. */
 export async function findExpiredUnpaidOrderIds(db: Queryable, now: Date): Promise<string[]> {
   const rows = await rowsOf<{ id: string }>(
     db,

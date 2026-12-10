@@ -31,7 +31,7 @@ describe('GET /health', () => {
   });
 });
 
-describe('X-Request-Id (D-22)', () => {
+describe('X-Request-Id', () => {
   it('echoes a client-supplied request id', async () => {
     const response = await app.inject({
       method: 'GET',
@@ -70,7 +70,7 @@ describe('GET /products', () => {
     expect(price(body.products, 'Oak Dining Table')).toBe(49900);
   });
 
-  it('returns a null price for a product that has none in that currency (A-05)', async () => {
+  it('returns a null price for a product that has none in that currency', async () => {
     const eur = await products('?currency=EUR');
     const gbp = await products('?currency=GBP');
     expect(price(eur.body.products, 'Smart Speaker')).toBeNull();
@@ -92,7 +92,7 @@ describe('GET /customer', () => {
       headers: email === undefined ? {} : { 'x-customer-email': email },
     });
 
-  it('returns currency and country for a known email (A-02)', async () => {
+  it('returns currency and country for a known email', async () => {
     const response = await identify('Alice.GB@example.com');
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
@@ -101,7 +101,7 @@ describe('GET /customer', () => {
     });
   });
 
-  it('rejects an unknown email with CUSTOMER_NOT_FOUND (O-03)', async () => {
+  it('rejects an unknown email with CUSTOMER_NOT_FOUND', async () => {
     const response = await identify('nobody@example.com');
     expect(response.statusCode).toBe(422);
     expect(response.json()).toMatchObject({ error: { code: 'CUSTOMER_NOT_FOUND' } });
@@ -131,7 +131,7 @@ describe('POST /orders/preview', () => {
       payload: body,
     });
 
-  it('returns priced lines with GB VAT and a furniture coupon (A-08, A-07)', async () => {
+  it('returns priced lines with GB VAT and a furniture coupon', async () => {
     const sofa = await productIdByName(db, 'Linen Sofa');
     const headphones = await productIdByName(db, 'Wireless Headphones');
     const response = await preview({
@@ -155,9 +155,13 @@ describe('POST /orders/preview', () => {
       totalPayableMinor: 101784,
     });
     expect(body.items).toHaveLength(2);
+    // Internal fields of the quote never reach the client.
+    expect(body).not.toHaveProperty('customerId');
+    expect(body).not.toHaveProperty('couponId');
+    expect(body.items[0]).not.toHaveProperty('inStock');
   });
 
-  it('rejects an expired coupon without changing totals path (A-07)', async () => {
+  it('rejects an expired coupon without changing totals path', async () => {
     const mug = await productIdByName(db, 'Ceramic Mug Set');
     const response = await preview({
       items: [{ productId: mug, quantity: 1 }],
@@ -167,7 +171,7 @@ describe('POST /orders/preview', () => {
     expect(response.json()).toMatchObject({ error: { code: 'COUPON_EXPIRED' } });
   });
 
-  it('rejects insufficient stock when selling out of stock is not allowed (A-06)', async () => {
+  it('rejects insufficient stock when selling out of stock is not allowed', async () => {
     const armchair = await productIdByName(db, 'Limited Edition Armchair');
     const response = await preview({
       items: [{ productId: armchair, quantity: 1 }],
@@ -222,7 +226,7 @@ describe('POST /orders', () => {
       payload: body,
     });
 
-  it('creates an order, reserves stock and returns available actions (A-06, A-10)', async () => {
+  it('creates an order, reserves stock and returns available actions', async () => {
     await resetOrders();
     const mug = await productIdByName(db, 'Ceramic Mug Set');
     const stockBefore = await stockOf(db, mug);
@@ -238,10 +242,27 @@ describe('POST /orders', () => {
       availableActions: ['pay_success', 'pay_failure'],
     });
     expect(body.totalPayableMinor).toBe(6888);
+    expect(body.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
+    expect(body).not.toHaveProperty('customerId');
     expect(await stockOf(db, mug)).toBe(stockBefore - 2);
   });
 
-  it('returns the same order for a repeated Idempotency-Key (D-14)', async () => {
+  it('rejects an unknown customer email and creates nothing', async () => {
+    await resetOrders();
+    const mug = await productIdByName(db, 'Ceramic Mug Set');
+    const stockBefore = await stockOf(db, mug);
+    const response = await create(
+      { items: [{ productId: mug, quantity: 1 }] },
+      'unknown-customer',
+      'nobody@example.com',
+    );
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({ error: { code: 'CUSTOMER_NOT_FOUND' } });
+    expect(await stockOf(db, mug)).toBe(stockBefore);
+    expect((await db.query('SELECT 1 FROM "Order"')).rowCount).toBe(0);
+  });
+
+  it('returns the same order for a repeated Idempotency-Key', async () => {
     await resetOrders();
     const mug = await productIdByName(db, 'Ceramic Mug Set');
     const payload = { items: [{ productId: mug, quantity: 1 }] };
@@ -263,7 +284,7 @@ describe('POST /orders', () => {
     expect(second.json()).toMatchObject({ error: { code: 'IDEMPOTENCY_PAYLOAD_MISMATCH' } });
   });
 
-  it('marks the coupon as used on create (A-07)', async () => {
+  it('marks the coupon as used on create', async () => {
     await resetOrders();
     const mug = await productIdByName(db, 'Ceramic Mug Set');
     const response = await create(
@@ -314,7 +335,7 @@ describe('GET /orders (list)', () => {
     return response.json() as { id: string; paymentStatus: string };
   };
 
-  it('lists the customer orders newest first with pagination (A-17)', async () => {
+  it('lists the customer orders newest first with pagination', async () => {
     await clearOrders(db);
     await setStockByName(db, 'Ceramic Mug Set', 100);
 
@@ -401,7 +422,7 @@ describe('GET /orders/:id', () => {
     });
   });
 
-  it('hides another customer order behind ORDER_NOT_FOUND (A-01)', async () => {
+  it('hides another customer order behind ORDER_NOT_FOUND', async () => {
     const mug = await productIdByName(db, 'Ceramic Mug Set');
     const created = await app.inject({
       method: 'POST',
@@ -441,7 +462,7 @@ describe('POST /orders/:id/pay', () => {
     return created.json().id as string;
   };
 
-  it('marks the order paid, increments completedOrdersCount, and enqueues confirmation email (A-13, D-11)', async () => {
+  it('marks the order paid, increments completedOrdersCount, and enqueues confirmation email', async () => {
     const orderId = await createOpenOrder('pay-success');
     const before = await customerCounters(db, 'declan.ie@example.com');
     const response = await app.inject({
@@ -471,7 +492,7 @@ describe('POST /orders/:id/pay', () => {
     expect(outbox.subject).toContain(orderId);
   });
 
-  it('sets failed and keeps the order open for retry (A-11)', async () => {
+  it('sets failed and keeps the order open for retry', async () => {
     const orderId = await createOpenOrder('pay-fail');
     const response = await app.inject({
       method: 'POST',
@@ -490,7 +511,7 @@ describe('POST /orders/:id/pay', () => {
     });
   });
 
-  it('rejects pay when expiresAt is already past (A-12)', async () => {
+  it('rejects pay when expiresAt is already past', async () => {
     const orderId = await createOpenOrder('pay-expired');
     await setExpiresAt(db, orderId, new Date('2020-01-01T00:00:00.000Z'));
     const response = await app.inject({
@@ -539,7 +560,7 @@ describe('POST /orders/:id/refund', () => {
     return { orderId, mug };
   };
 
-  it('refunds a paid order, restores stock, keeps coupon used (A-16)', async () => {
+  it('refunds a paid order, restores stock, keeps coupon used', async () => {
     const { orderId, mug } = await createPaidOrder('refund-ok');
     const stockBefore = await stockOf(db, mug);
     const customerBefore = await customerCounters(db, 'declan.ie@example.com');

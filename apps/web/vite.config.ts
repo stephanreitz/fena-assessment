@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    // The browser calls /api/...; Vite forwards it to the API without the /api prefix (D-17).
+    // The browser calls /api/...; Vite forwards it to the API without the /api prefix.
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:3001',

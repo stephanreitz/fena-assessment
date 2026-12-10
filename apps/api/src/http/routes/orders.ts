@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { MAX_ORDER_LINES, MAX_QUANTITY_PER_PRODUCT } from '../../domain/order-items';
-import { toCreatedOrder, type CreatedOrder } from '../../domain/order-view';
+import { toCreatedOrder } from '../../domain/order-view';
 import type { Database } from '../../ports/database';
 import { findCustomerByEmail } from '../../persistence/catalogue';
 import { findOrder } from '../../persistence/orders';
@@ -10,15 +10,7 @@ import { DEFAULT_PAGE_SIZE, listOrders, MAX_PAGE_SIZE } from '../../use-cases/li
 import { buildOrderQuote } from '../../use-cases/order-quote';
 import { payOrder } from '../../use-cases/pay-order';
 import { refundOrder } from '../../use-cases/refund-order';
-import { errorBody, quoteErrorHttp } from '../http-errors';
-
-const errorSchema = z.object({
-  error: z.object({
-    code: z.string(),
-    message: z.string(),
-    details: z.unknown().nullable(),
-  }),
-});
+import { errorSchema, sendError } from '../http-errors';
 
 const orderBodySchema = z.object({
   items: z
@@ -62,8 +54,8 @@ const orderResponseSchema = previewResponseSchema.extend({
   id: z.uuid(),
   orderStatus: z.enum(['open', 'completed', 'cancelled']),
   paymentStatus: z.enum(['pending', 'failed', 'paid', 'expired', 'refunded']),
-  createdAt: z.string().datetime(),
-  expiresAt: z.string().datetime(),
+  createdAt: z.date(),
+  expiresAt: z.date(),
   availableActions: z.array(z.enum(['pay_success', 'pay_failure', 'request_refund'])),
 });
 
@@ -75,29 +67,8 @@ const identityHeader = z.object({
     .transform((email) => email.toLowerCase()),
 });
 
-function serializeOrder(order: CreatedOrder) {
-  return {
-    id: order.id,
-    orderStatus: order.orderStatus,
-    paymentStatus: order.paymentStatus,
-    currency: order.currency,
-    deliveryCountry: order.deliveryCountry,
-    vatRatePercent: order.vatRatePercent,
-    couponCode: order.couponCode,
-    couponDiscountPercentage: order.couponDiscountPercentage,
-    items: order.items,
-    subtotalMinor: order.subtotalMinor,
-    discountTotalMinor: order.discountTotalMinor,
-    vatTotalMinor: order.vatTotalMinor,
-    totalPayableMinor: order.totalPayableMinor,
-    createdAt: order.createdAt.toISOString(),
-    expiresAt: order.expiresAt.toISOString(),
-    availableActions: order.availableActions,
-  };
-}
-
 export const orderRoutes: FastifyPluginAsyncZod<{ db: Database }> = async (app, { db }) => {
-  // Customer order list (A-17): page + optional paymentStatus, createdAt desc.
+  // Customer order list: page + optional paymentStatus, createdAt desc.
   app.get(
     '/orders',
     {
@@ -113,7 +84,7 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Database }> = async (app, 
             orders: z.array(
               z.object({
                 id: z.uuid(),
-                createdAt: z.string().datetime(),
+                createdAt: z.date(),
                 totalPayableMinor: z.number().int(),
                 currency: z.enum(['GBP', 'EUR']),
                 orderStatus: z.enum(['open', 'completed', 'cancelled']),
@@ -137,29 +108,12 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Database }> = async (app, 
         paymentStatus: request.query.paymentStatus,
       });
 
-      if (!result.ok) {
-        return reply
-          .status(422)
-          .send(errorBody('CUSTOMER_NOT_FOUND', 'No customer found for this email'));
-      }
-
-      return {
-        orders: result.orders.map((order) => ({
-          id: order.id,
-          createdAt: order.createdAt.toISOString(),
-          totalPayableMinor: order.totalPayableMinor,
-          currency: order.currency,
-          orderStatus: order.orderStatus,
-          paymentStatus: order.paymentStatus,
-        })),
-        page: result.page,
-        pageSize: result.pageSize,
-        total: result.total,
-      };
+      if (!result.ok) return sendError(reply, result.code);
+      return result;
     },
   );
 
-  // Review totals before create (A-02, A-18). Never reserves stock (A-06).
+  // Review totals before create. Never reserves stock.
   app.post(
     '/orders/preview',
     {
@@ -181,55 +135,13 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Database }> = async (app, 
         couponCode: request.body.couponCode,
       });
 
-      if (!result.ok) {
-        const mapped = quoteErrorHttp[result.code] ?? {
-          status: 422 as const,
-          message: result.code,
-        };
-        return reply
-          .status(mapped.status as 400 | 409 | 422)
-          .send(errorBody(result.code, mapped.message, result.details ?? null));
-      }
-
-      const { quote } = result;
-      return {
-        currency: quote.currency,
-        deliveryCountry: quote.deliveryCountry,
-        vatRatePercent: quote.vatRatePercent,
-        couponCode: quote.couponCode,
-        couponDiscountPercentage: quote.couponDiscountPercentage,
-        items: quote.items.map(
-          ({
-            productId,
-            productName,
-            category,
-            unitPriceMinor,
-            quantity,
-            lineNetMinor,
-            discountMinor,
-            lineAfterDiscountMinor,
-            vatMinor,
-          }) => ({
-            productId,
-            productName,
-            category,
-            unitPriceMinor,
-            quantity,
-            lineNetMinor,
-            discountMinor,
-            lineAfterDiscountMinor,
-            vatMinor,
-          }),
-        ),
-        subtotalMinor: quote.subtotalMinor,
-        discountTotalMinor: quote.discountTotalMinor,
-        vatTotalMinor: quote.vatTotalMinor,
-        totalPayableMinor: quote.totalPayableMinor,
-      };
+      // The response schema keeps only the public fields of the quote.
+      if (!result.ok) return sendError(reply, result.code, result.details);
+      return result.quote;
     },
   );
 
-  // Create with stock reservation, coupon consumption and Idempotency-Key (D-14).
+  // Create with stock reservation, coupon consumption and Idempotency-Key.
   app.post(
     '/orders',
     {
@@ -255,22 +167,12 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Database }> = async (app, 
         idempotencyKey: request.headers['idempotency-key'],
       });
 
-      if (!result.ok) {
-        const mapped = quoteErrorHttp[result.code] ?? {
-          status: 422 as const,
-          message: result.code,
-        };
-        return reply
-          .status(mapped.status as 400 | 409 | 422)
-          .send(errorBody(result.code, mapped.message, result.details ?? null));
-      }
-
-      const body = serializeOrder(result.order);
-      return reply.status(result.reused ? 200 : 201).send(body);
+      if (!result.ok) return sendError(reply, result.code, result.details);
+      return reply.status(result.reused ? 200 : 201).send(result.order);
     },
   );
 
-  // Order page after create (A-02); scoped to the identified customer (A-01).
+  // Order page after create; scoped to the identified customer.
   app.get(
     '/orders/:id',
     {
@@ -287,22 +189,16 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Database }> = async (app, 
     },
     async (request, reply) => {
       const customer = await findCustomerByEmail(db, request.headers['x-customer-email']);
-      if (!customer) {
-        return reply
-          .status(422)
-          .send(errorBody('CUSTOMER_NOT_FOUND', 'No customer found for this email'));
-      }
+      if (!customer) return sendError(reply, 'CUSTOMER_NOT_FOUND');
 
       const order = await findOrder(db, request.params.id, customer.id);
-      if (!order) {
-        return reply.status(404).send(errorBody('ORDER_NOT_FOUND', 'Order not found'));
-      }
+      if (!order) return sendError(reply, 'ORDER_NOT_FOUND');
 
-      return serializeOrder(toCreatedOrder(order));
+      return toCreatedOrder(order);
     },
   );
 
-  // Simulate payment success or failure (D-12).
+  // Simulate payment success or failure.
   app.post(
     '/orders/:id/pay',
     {
@@ -326,21 +222,12 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Database }> = async (app, 
         result: request.body.result,
       });
 
-      if (!result.ok) {
-        const mapped = quoteErrorHttp[result.code] ?? {
-          status: 409 as const,
-          message: result.code,
-        };
-        return reply
-          .status(mapped.status as 404 | 409 | 422)
-          .send(errorBody(result.code, mapped.message));
-      }
-
-      return serializeOrder(result.order);
+      if (!result.ok) return sendError(reply, result.code);
+      return result.order;
     },
   );
 
-  // Full refund of a paid order (A-16, D-13).
+  // Full refund of a paid order.
   app.post(
     '/orders/:id/refund',
     {
@@ -362,17 +249,8 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Database }> = async (app, 
         orderId: request.params.id,
       });
 
-      if (!result.ok) {
-        const mapped = quoteErrorHttp[result.code] ?? {
-          status: 409 as const,
-          message: result.code,
-        };
-        return reply
-          .status(mapped.status as 404 | 409 | 422)
-          .send(errorBody(result.code, mapped.message));
-      }
-
-      return serializeOrder(result.order);
+      if (!result.ok) return sendError(reply, result.code);
+      return result.order;
     },
   );
 };

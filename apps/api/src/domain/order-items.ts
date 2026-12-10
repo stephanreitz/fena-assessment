@@ -1,4 +1,4 @@
-// Quantity and line limits (A-09).
+// Quantity and line limits.
 
 export const MAX_QUANTITY_PER_PRODUCT = 99;
 export const MAX_ORDER_LINES = 50;
@@ -12,7 +12,7 @@ export type MergeOrderItemsResult =
   | { ok: true; lines: OrderItemInput[] }
   | { ok: false; code: 'TOO_MANY_LINES' | 'QUANTITY_EXCEEDED' };
 
-/** Merge duplicate product ids by summing quantities, then enforce A-09 caps. */
+/** Merge duplicate product ids by summing quantities, then enforce the caps. */
 export function mergeOrderItems(items: OrderItemInput[]): MergeOrderItemsResult {
   const quantities = new Map<string, number>();
   for (const item of items) {

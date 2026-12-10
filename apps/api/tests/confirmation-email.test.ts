@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildConfirmationEmail } from '../src/domain/confirmation-email';
 
-describe('buildConfirmationEmail (A-14)', () => {
+describe('buildConfirmationEmail', () => {
   it('includes snapshot totals and line items in plain text', () => {
     const { subject, bodyText } = buildConfirmationEmail({
       id: '11111111-1111-1111-1111-111111111111',

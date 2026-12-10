@@ -45,7 +45,7 @@ function rejectCreate(result: CreateOrderRejection): never {
   throw new CreateOrderTransactionReject(result);
 }
 
-/** Same Idempotency-Key must replay the same merged items + coupon (D-14). */
+/** Same Idempotency-Key must replay the same merged items + coupon. */
 function sameCreatePayload(
   order: Pick<OrderRecord, 'items' | 'couponCode'>,
   items: OrderItemInput[],
@@ -76,7 +76,7 @@ async function replayOrder(
   return { ok: true, reused: true, order: toCreatedOrder(order) };
 }
 
-/** Create an order with atomic stock reservation and idempotency (D-14, A-06, A-07, A-10). */
+/** Create an order with atomic stock reservation and idempotency. */
 export async function createOrder(
   db: Database,
   input: {

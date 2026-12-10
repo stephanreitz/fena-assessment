@@ -5,7 +5,7 @@ import { expireUnpaidOrders } from './use-cases/expire-orders';
 import { dispatchPendingEmails } from './use-cases/dispatch-emails';
 import { workerLog } from './worker-log';
 
-// Background job process (D-08, D-09, D-10, D-11): one loop, two jobs, same codebase as the API.
+// Background job process: two interval jobs (expiry, email outbox), same codebase as the API.
 // PostgreSQL is the queue, so several copies can run safely (row locks and conditional updates).
 const db = createDatabase(config.databaseUrl);
 const emailProvider = createSimulatedEmailProvider({
@@ -20,12 +20,11 @@ workerLog('info', 'worker started', {
   emailFailTimes: config.emailFailTimes,
 });
 
-let expireRunning = false;
-let emailRunning = false;
+// The pass in progress for each job: a new tick is skipped while one runs, and shutdown waits for it.
+let expirePass: Promise<void> | null = null;
+let emailPass: Promise<void> | null = null;
 
-async function runExpirePass() {
-  if (expireRunning) return;
-  expireRunning = true;
+async function expireOnce() {
   try {
     const result = await expireUnpaidOrders(db);
     if (result.expired > 0) {
@@ -40,14 +39,10 @@ async function runExpirePass() {
       job: 'expireUnpaidOrders',
       err: error instanceof Error ? error.message : String(error),
     });
-  } finally {
-    expireRunning = false;
   }
 }
 
-async function runEmailPass() {
-  if (emailRunning) return;
-  emailRunning = true;
+async function emailOnce() {
   try {
     const result = await dispatchPendingEmails(db, emailProvider);
     if (result.claimed > 0) {
@@ -64,23 +59,31 @@ async function runEmailPass() {
       job: 'dispatchPendingEmails',
       err: error instanceof Error ? error.message : String(error),
     });
-  } finally {
-    emailRunning = false;
   }
 }
 
-const expireScan = setInterval(() => {
-  void runExpirePass();
-}, config.expiryScanIntervalMs);
-const emailScan = setInterval(() => {
-  void runEmailPass();
-}, config.emailScanIntervalMs);
-void runExpirePass();
-void runEmailPass();
+function runExpirePass() {
+  expirePass ??= expireOnce().finally(() => {
+    expirePass = null;
+  });
+}
+
+function runEmailPass() {
+  emailPass ??= emailOnce().finally(() => {
+    emailPass = null;
+  });
+}
+
+const expireScan = setInterval(runExpirePass, config.expiryScanIntervalMs);
+const emailScan = setInterval(runEmailPass, config.emailScanIntervalMs);
+runExpirePass();
+runEmailPass();
 
 async function shutdown() {
   clearInterval(expireScan);
   clearInterval(emailScan);
+  // Let the running passes finish before the pool closes under them.
+  await Promise.allSettled([expirePass, emailPass]);
   await db.close();
   workerLog('info', 'worker stopped', { job: 'shutdown' });
   process.exit(0);

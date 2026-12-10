@@ -1,15 +1,32 @@
-/** Shared API error body (D-16). */
+import type { FastifyReply } from 'fastify';
+import { z } from 'zod';
+import { MAX_ORDER_LINES, MAX_QUANTITY_PER_PRODUCT } from '../domain/order-items';
+
+/** Shared API error body: `{ error: { code, message, details } }`. */
 export function errorBody(code: string, message: string, details: unknown = null) {
   return { error: { code, message, details } };
 }
 
-export const quoteErrorHttp: Record<string, { status: 400 | 404 | 409 | 422; message: string }> = {
+export const errorSchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.unknown().nullable(),
+  }),
+});
+
+type ErrorStatus = 400 | 404 | 409 | 422;
+
+/** HTTP status and message for each rejection code returned by the use cases. */
+const errorHttp: Record<string, { status: ErrorStatus; message: string }> = {
   CUSTOMER_NOT_FOUND: { status: 422, message: 'No customer found for this email' },
-  // A-09: quantity / line-count violations are validation errors.
-  TOO_MANY_LINES: { status: 400, message: 'An order may have at most 50 distinct products' },
+  TOO_MANY_LINES: {
+    status: 400,
+    message: `An order may have at most ${MAX_ORDER_LINES} distinct products`,
+  },
   QUANTITY_EXCEEDED: {
     status: 400,
-    message: 'Quantity per product must be between 1 and 99 after merging duplicates',
+    message: `Quantity per product must be between 1 and ${MAX_QUANTITY_PER_PRODUCT} after merging duplicates`,
   },
   PRODUCT_NOT_FOUND: { status: 422, message: 'One or more products were not found' },
   PRODUCT_UNAVAILABLE_IN_CURRENCY: {
@@ -42,3 +59,9 @@ export const quoteErrorHttp: Record<string, { status: 400 | 404 | 409 | 422; mes
     message: 'Idempotency-Key was already used with a different order payload',
   },
 };
+
+/** Sends a use-case rejection with its mapped status (422 for an unmapped code). */
+export function sendError(reply: FastifyReply, code: string, details: unknown = null) {
+  const { status, message } = errorHttp[code] ?? { status: 422, message: code };
+  return reply.status(status).send(errorBody(code, message, details));
+}

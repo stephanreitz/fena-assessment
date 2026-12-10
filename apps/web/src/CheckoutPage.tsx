@@ -12,7 +12,7 @@ import {
   type StockShortageItem,
 } from './api';
 import type { CartItem } from './cart';
-import { formatMoney } from './format';
+import { OrderSummary, StockShortageList } from './OrderSummary';
 
 function stockShortagesFromError(error: unknown): StockShortageItem[] {
   const details = (error as { details?: { items?: StockShortageItem[] } } | null)?.details;
@@ -155,13 +155,13 @@ export function CheckoutPage({
 
       {!identity ? (
         <form className="max-w-md space-y-3" onSubmit={onSubmitEmail}>
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-muted">
             Enter the email of your customer account to continue.
           </p>
           <label className="block text-sm">
             Email
             <input
-              className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+              className="mt-1 w-full rounded border border-line-strong px-3 py-2"
               type="email"
               required
               value={emailInput}
@@ -169,28 +169,30 @@ export function CheckoutPage({
             />
           </label>
           {identifyError ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="text-sm text-danger">
               {identifyError}
             </p>
           ) : null}
-          <button
-            type="submit"
-            className="btn-cta"
-            disabled={identifyMutation.isPending}
-          >
+          <button type="submit" className="btn-cta" disabled={identifyMutation.isPending}>
             {identifyMutation.isPending ? 'Checking…' : 'Continue'}
           </button>
         </form>
       ) : (
         <>
           {showCurrencyAlert ? (
-            <div role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+            <div
+              role="status"
+              className="rounded border border-warning-line bg-warning-soft p-3 text-sm"
+            >
               Your account currency is {identity.orderCurrency}. Cart prices have been recalculated.
             </div>
           ) : null}
 
           {unavailableIds.length > 0 ? (
-            <div role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm">
+            <div
+              role="alert"
+              className="rounded border border-danger-line bg-danger-soft p-3 text-sm"
+            >
               Some items are not available in {identity.orderCurrency}. Remove them from the{' '}
               <Link className="underline" to="/cart">
                 cart
@@ -198,8 +200,7 @@ export function CheckoutPage({
               before continuing.
               <ul className="mt-2 list-disc pl-5">
                 {unavailableIds.map((id) => {
-                  const name =
-                    productsQuery.data?.find((product) => product.id === id)?.name ?? id;
+                  const name = productsQuery.data?.find((product) => product.id === id)?.name ?? id;
                   return (
                     <li key={id}>
                       Not available in {identity.orderCurrency}: {name}
@@ -216,7 +217,7 @@ export function CheckoutPage({
                 <label className="text-sm">
                   Coupon code
                   <input
-                    className="mt-1 block rounded border border-gray-300 px-3 py-2"
+                    className="mt-1 block rounded border border-line-strong px-3 py-2"
                     value={couponCode}
                     onChange={(event) => setCouponCode(event.target.value)}
                     placeholder="Optional"
@@ -238,7 +239,10 @@ export function CheckoutPage({
               ) : null}
 
               {previewError ? (
-                <div role="alert" className="space-y-2 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+                <div
+                  role="alert"
+                  className="space-y-2 rounded border border-danger-line bg-danger-soft p-3 text-sm text-danger"
+                >
                   <p>{previewError}</p>
                   {stockShortages.length > 0 ? (
                     <>
@@ -249,59 +253,22 @@ export function CheckoutPage({
                         </Link>
                         , then review again:
                       </p>
-                      <ul className="list-disc pl-5">
-                        {stockShortages.map((item) => (
-                          <li key={item.productId}>
-                            <strong>{item.productName}</strong>: you asked for {item.requested},{' '}
-                            {item.inStock === 0
-                              ? 'none in stock'
-                              : `only ${item.inStock} in stock`}
-                          </li>
-                        ))}
-                      </ul>
+                      <StockShortageList items={stockShortages} />
                     </>
                   ) : null}
                 </div>
               ) : null}
 
               {preview ? (
-                <div className="space-y-3 rounded border border-gray-200 p-4">
+                <div className="space-y-3 rounded border border-line p-4">
                   <h2 className="font-semibold">Review</h2>
-                  <p className="text-sm text-gray-600">
-                    {preview.deliveryCountry} · {preview.currency} · VAT (value-added tax){' '}
-                    {preview.vatRatePercent}%
+                  <p className="text-sm text-muted">
+                    {preview.deliveryCountry} · {preview.currency} · VAT {preview.vatRatePercent}%
                     {preview.couponCode
                       ? ` · Coupon ${preview.couponCode} (−${preview.couponDiscountPercentage}%)`
                       : ''}
                   </p>
-                  <ul className="divide-y divide-gray-100 text-sm">
-                    {preview.items.map((line) => (
-                      <li key={line.productId} className="flex justify-between gap-3 py-2 text-primary">
-                        <span>
-                          {line.productName} × {line.quantity}
-                        </span>
-                        <span>{formatMoney(line.lineNetMinor, preview.currency)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <dl className="space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <dt>Subtotal (excluding VAT)</dt>
-                      <dd>{formatMoney(preview.subtotalMinor, preview.currency)}</dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt>Discount</dt>
-                      <dd>−{formatMoney(preview.discountTotalMinor, preview.currency)}</dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt>VAT (value-added tax)</dt>
-                      <dd>{formatMoney(preview.vatTotalMinor, preview.currency)}</dd>
-                    </div>
-                    <div className="flex justify-between text-base font-semibold text-primary">
-                      <dt>Total payable</dt>
-                      <dd>{formatMoney(preview.totalPayableMinor, preview.currency)}</dd>
-                    </div>
-                  </dl>
+                  <OrderSummary order={preview} />
                   <button
                     type="button"
                     className="btn-cta"
@@ -311,19 +278,10 @@ export function CheckoutPage({
                     {createMutation.isPending ? 'Creating order…' : 'Create order'}
                   </button>
                   {createMutation.isError ? (
-                    <div role="alert" className="space-y-2 text-sm text-red-700">
+                    <div role="alert" className="space-y-2 text-sm text-danger">
                       <p>{(createMutation.error as Error).message}</p>
                       {stockShortagesFromError(createMutation.error).length > 0 ? (
-                        <ul className="list-disc pl-5">
-                          {stockShortagesFromError(createMutation.error).map((item) => (
-                            <li key={item.productId}>
-                              <strong>{item.productName}</strong>: you asked for {item.requested},{' '}
-                              {item.inStock === 0
-                                ? 'none in stock'
-                                : `only ${item.inStock} in stock`}
-                            </li>
-                          ))}
-                        </ul>
+                        <StockShortageList items={stockShortagesFromError(createMutation.error)} />
                       ) : null}
                       <p>
                         Return to the{' '}

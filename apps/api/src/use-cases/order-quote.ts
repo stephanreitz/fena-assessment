@@ -8,7 +8,7 @@ import {
   findProductsByIds,
 } from '../persistence/catalogue';
 
-// Shared preview/create pricing path (A-02, A-18, D-15). Does not mutate stock or coupons.
+// Shared preview/create pricing path. Does not mutate stock or coupons.
 
 export type QuoteRejectionCode =
   | 'CUSTOMER_NOT_FOUND'

@@ -28,7 +28,7 @@ async function reset() {
   await setStockByName(db, 'Ceramic Mug Set', 100);
 }
 
-describe('expireUnpaidOrders (D-10, A-12, A-13)', () => {
+describe('expireUnpaidOrders', () => {
   it('expires a due order, restores stock and coupon, increments abandoned', async () => {
     await reset();
     const mug = await productIdByName(db, 'Ceramic Mug Set');

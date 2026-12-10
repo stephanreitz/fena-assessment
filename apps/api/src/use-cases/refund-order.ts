@@ -1,3 +1,4 @@
+import { applyRefund } from '../domain/order-status';
 import { toCreatedOrder, type CreatedOrder } from '../domain/order-view';
 import type { Database } from '../ports/database';
 import { findCustomerByEmail, releaseStock } from '../persistence/catalogue';
@@ -13,7 +14,7 @@ export type RefundRejectionCode =
 export type RefundResult =
   { ok: true; order: CreatedOrder } | { ok: false; code: RefundRejectionCode };
 
-/** Full refund of a paid order (A-16, D-13): restore stock; keep coupon and counters. */
+/** Full refund of a paid order: restore stock; keep coupon and counters. */
 export async function refundOrder(
   db: Database,
   input: { email: string; orderId: string },
@@ -25,18 +26,20 @@ export async function refundOrder(
     const order = await findOrder(tx, input.orderId, customer.id);
     if (!order) return { ok: false as const, code: 'ORDER_NOT_FOUND' as const };
 
-    if (order.paymentStatus === 'refunded') {
-      return { ok: false as const, code: 'ORDER_ALREADY_REFUNDED' as const };
-    }
-    if (order.paymentStatus !== 'paid' || order.orderStatus !== 'completed') {
-      return { ok: false as const, code: 'ORDER_NOT_REFUNDABLE' as const };
+    const transition = applyRefund(order);
+    if (!transition.ok) {
+      const code =
+        transition.code === 'ORDER_ALREADY_REFUNDED'
+          ? 'ORDER_ALREADY_REFUNDED'
+          : 'ORDER_NOT_REFUNDABLE';
+      return { ok: false as const, code };
     }
 
     const updated = await transitionOrder(
       tx,
       order.id,
       { orderStatus: 'completed', paymentStatuses: ['paid'] },
-      { orderStatus: 'cancelled', paymentStatus: 'refunded' },
+      { orderStatus: transition.orderStatus, paymentStatus: transition.paymentStatus },
     );
     if (!updated) return { ok: false as const, code: 'ORDER_NOT_REFUNDABLE_RACE' as const };
 

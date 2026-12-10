@@ -17,7 +17,7 @@ export type DispatchPassResult = {
 
 const CLAIM_LEASE_MS = 15 * 60_000;
 
-/** Process due confirmation emails (D-11, A-15). Payment state is never touched. */
+/** Process due confirmation emails. Payment state is never touched. */
 export async function dispatchPendingEmails(
   db: Database,
   provider: EmailProvider,
@@ -40,7 +40,6 @@ export async function dispatchPendingEmails(
         toAddress: row.toAddress,
         subject: row.subject,
         bodyText: row.bodyText,
-        attempts: row.attempts,
       });
       await markEmailSent(db, row.id, now);
       sent += 1;

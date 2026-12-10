@@ -42,7 +42,7 @@ async function paidOrderWithOutbox(key: string) {
   return created.order.id;
 }
 
-describe('dispatchPendingEmails (D-11, A-15)', () => {
+describe('dispatchPendingEmails', () => {
   it('sends a pending outbox row and marks it sent', async () => {
     const orderId = await paidOrderWithOutbox('email-send');
     const logs: string[] = [];

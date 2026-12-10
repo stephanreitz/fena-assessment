@@ -33,7 +33,7 @@ async function productByName(name: string) {
   return rows[0];
 }
 
-describe('stock concurrency (D-19 scenario 3, D-14)', () => {
+describe('stock concurrency', () => {
   it('only one of two simultaneous buys of the last unit succeeds', async () => {
     await clearOrders(db);
     const mug = await productByName('Ceramic Mug Set');
@@ -140,7 +140,7 @@ describe('stock concurrency (D-19 scenario 3, D-14)', () => {
   });
 });
 
-describe('pay vs expiry race (D-19 scenario 4)', () => {
+describe('pay vs expiry race', () => {
   it('exactly one of concurrent pay-success and expire wins', async () => {
     await clearOrders(db);
     const mug = await productByName('Ceramic Mug Set');
@@ -156,7 +156,7 @@ describe('pay vs expiry race (D-19 scenario 4)', () => {
     if (!created.ok) throw new Error('create failed');
 
     // Pay sees now < expiresAt; expire sees now >= expiresAt. Both race on
-    // the conditional status update (D-14); only one side effect path wins.
+    // the conditional status update; only one side effect path wins.
     await setExpiresAt(db, created.order.id, new Date('2026-12-06T11:00:00.000Z'));
     const payNow = new Date('2026-12-06T10:59:00.000Z');
     const expireNow = new Date('2026-12-06T11:01:00.000Z');
@@ -193,7 +193,7 @@ describe('pay vs expiry race (D-19 scenario 4)', () => {
   });
 });
 
-describe('concurrent expire workers (D-19 scenario 5)', () => {
+describe('concurrent expire workers', () => {
   it('two expire calls apply side effects only once', async () => {
     await clearOrders(db);
     await resetCouponUsage(db);
@@ -227,7 +227,7 @@ describe('concurrent expire workers (D-19 scenario 5)', () => {
   });
 });
 
-describe('concurrent email dispatch (D-19 scenario 6)', () => {
+describe('concurrent email dispatch', () => {
   it('two dispatchers send a pending outbox row only once', async () => {
     await clearOrders(db);
     const mug = await productByName('Ceramic Mug Set');

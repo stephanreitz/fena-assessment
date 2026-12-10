@@ -72,6 +72,6 @@ export function toCreatedOrder(order: OrderRecord): CreatedOrder {
     totalPayableMinor: order.totalPayableMinor,
     createdAt: order.createdAt,
     expiresAt: order.expiresAt,
-    availableActions: availableActions(order.orderStatus, order.paymentStatus),
+    availableActions: availableActions(order),
   };
 }

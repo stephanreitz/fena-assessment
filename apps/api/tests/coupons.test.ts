@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateCoupon, normalizeCouponCode } from '../src/domain/coupons';
 
-// A-07: belong to customer (caller loads by customer); not expired; single use;
+// Coupons belong to the customer (caller loads by customer); not expired; single use;
 // category match or null=all; case-insensitive code; invalid → reject with code.
 
 describe('normalizeCouponCode', () => {

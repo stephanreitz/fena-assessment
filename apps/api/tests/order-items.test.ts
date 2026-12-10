@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mergeOrderItems } from '../src/domain/order-items';
 
-describe('mergeOrderItems (A-09)', () => {
+describe('mergeOrderItems', () => {
   it('merges duplicate product ids by summing quantities', () => {
     const result = mergeOrderItems([
       { productId: 'a', quantity: 2 },

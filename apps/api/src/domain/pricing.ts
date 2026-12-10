@@ -1,10 +1,10 @@
-// Pure money helpers (D-15, A-08, A-04). All amounts are integer minor units.
+// Pure money helpers. All amounts are integer minor units.
 
 export type Country = 'GB' | 'IE';
 export type Currency = 'GBP' | 'EUR';
 export type Category = 'furniture' | 'electronics' | null;
 
-/** Standard VAT rates (%). Sources cited in A-04. */
+/** Standard VAT rates (%) for the delivery country. */
 export const VAT_RATE_PERCENT: Record<Country, number> = {
   GB: 20,
   IE: 23,
@@ -62,7 +62,7 @@ function lineMatchesCoupon(lineCategory: Category, coupon: CouponInput): boolean
   return coupon.category === null || coupon.category === lineCategory;
 }
 
-/** Full order pricing: per-line discount then VAT, then sums (A-08). */
+/** Full order pricing: per-line discount then VAT, then sums. */
 export function priceOrder(input: PriceOrderInput): PriceOrderResult {
   const vatRatePercent = VAT_RATE_PERCENT[input.deliveryCountry];
   const coupon = input.coupon ?? null;

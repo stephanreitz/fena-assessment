@@ -26,7 +26,7 @@ export function OrdersPage({ email }: { email: string | null }) {
         paymentStatus: paymentStatus || undefined,
       }),
     enabled: !!email,
-    // D-18 list: no polling; refetch on window focus / route revisit.
+    // List: no polling; refetch on window focus / route revisit.
     refetchOnWindowFocus: true,
   });
 
@@ -51,12 +51,12 @@ export function OrdersPage({ email }: { email: string | null }) {
     <div className="space-y-4">
       <h1 className="text-xl font-bold">My orders</h1>
 
-      <p className="text-sm text-gray-600">Signed in as {email}</p>
+      <p className="text-sm text-muted">Signed in as {email}</p>
 
       <label className="flex flex-wrap items-center gap-2 text-sm">
         <span>Payment status</span>
         <select
-          className="rounded border border-gray-300 px-2 py-1"
+          className="rounded border border-line-strong px-2 py-1"
           value={paymentStatus}
           onChange={(event) => {
             setPaymentStatus(event.target.value as '' | PaymentStatus);
@@ -83,11 +83,11 @@ export function OrdersPage({ email }: { email: string | null }) {
       ) : null}
 
       {data && data.orders.length === 0 ? (
-        <p className="text-sm text-gray-600">No orders yet.</p>
+        <p className="text-sm text-muted">No orders yet.</p>
       ) : null}
 
       {data && data.orders.length > 0 ? (
-        <ul className="divide-y divide-gray-200 border-t border-b border-gray-200">
+        <ul className="divide-y divide-line border-t border-b border-line">
           {data.orders.map((order) => (
             <li key={order.id} className="py-3">
               <Link className="block space-y-1 hover:underline" to={`/orders/${order.id}`}>
@@ -95,11 +95,11 @@ export function OrdersPage({ email }: { email: string | null }) {
                   <span className="font-medium">
                     {formatMoney(order.totalPayableMinor, order.currency)}
                   </span>
-                  <time className="text-sm text-gray-600" dateTime={order.createdAt}>
+                  <time className="text-sm text-muted" dateTime={order.createdAt}>
                     {new Date(order.createdAt).toLocaleString('en-GB')}
                   </time>
                 </div>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-muted">
                   Order: {order.orderStatus} · Payment: {order.paymentStatus}
                 </p>
               </Link>

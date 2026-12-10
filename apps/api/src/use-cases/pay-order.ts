@@ -15,7 +15,7 @@ export type PayRejectionCode =
 
 export type PayResult = { ok: true; order: CreatedOrder } | { ok: false; code: PayRejectionCode };
 
-/** Simulate payment success or failure (D-12, A-10, A-12, A-13). */
+/** Simulate payment success or failure. */
 export async function payOrder(
   db: Database,
   input: {
@@ -55,7 +55,7 @@ export async function payOrder(
     if (input.result === 'success') {
       await incrementCompletedOrders(tx, customer.id);
 
-      // Same transaction as the payment: the confirmation is queued in the outbox (D-11, A-14).
+      // Same transaction as the payment: the confirmation is queued in the outbox.
       const email = buildConfirmationEmail({
         id: order.id,
         currency: order.currency,

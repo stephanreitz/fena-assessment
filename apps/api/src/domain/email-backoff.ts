@@ -1,4 +1,4 @@
-/** Delays after the 1st..5th failed attempt (A-15). Index = attempts - 1. */
+/** Delays after the 1st..5th failed attempt. Index = attempts - 1. */
 export const EMAIL_BACKOFF_MS = [
   10_000, // 10s
   30_000, // 30s

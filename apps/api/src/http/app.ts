@@ -19,7 +19,7 @@ export function buildApp({ db, logger = false }: { db: Database; logger?: boolea
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  // Root-level hook so every route sees X-Request-Id (D-22; avoid plugin encapsulation).
+  // Root-level hook so every route sees X-Request-Id (avoid plugin encapsulation).
   attachRequestId(app);
 
   app.setErrorHandler((error, request, reply) => {

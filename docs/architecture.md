@@ -7,15 +7,15 @@ Production-oriented view (§8.3 / §8.4 / §8.6). The file has two diagrams:
 
 The **Components** table says, for each part, whether it is **implemented**, **simulated**, or **to introduce**. **Production readiness** lists must / nice later.
 
-**Status colours (same meaning in Mermaid and if you redraw in draw.io):**
+**Status colours:**
 
-| Colour in the diagram | Meaning |
-| --------------------- | ------- |
-| Green | **Implemented** (code exists in this repo) |
-| Yellow / amber | **Simulated** (behaviour exists; real vendor/service not wired) |
-| Grey, dashed border | **To introduce** before production |
+| Colour in the diagram | Meaning                                                         |
+| --------------------- | --------------------------------------------------------------- |
+| Green                 | **Implemented** (code exists in this repo)                      |
+| Yellow / amber        | **Simulated** (behaviour exists; real vendor/service not wired) |
+| Grey, dashed border   | **To introduce** before production                              |
 
-Each chart has its own legend box. If you convert a chart to draw.io (or export an image), keep the same three colours so the status story stays visible without relying on GitHub's Mermaid renderer.
+Each chart has its own legend box.
 
 ## 1. How it runs today
 
@@ -99,36 +99,36 @@ There is no managed queue, dead-letter queue or separate scheduler in either vie
 
 ## Components
 
-| Component                 | Responsibility                                                              | Status                                                            |
-| ------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| React SPA                 | Catalogue, cart, checkout, order page, My orders                            | Implemented                                                       |
-| API process               | Pricing, create, pay/refund transitions; stateless between requests         | Implemented                                                       |
-| Job process (worker)      | Interval jobs: expire unpaid orders, dispatch confirmation emails           | Implemented (same codebase, separate process, no separate scheduler) |
-| PostgreSQL                | Orders, items, idempotency, coupons, stock, customers, products, outbox     | Implemented (Docker); managed service and backups to introduce    |
-| Outbox (PostgreSQL table) | Email intent written in the payment transaction; the queue itself           | Implemented                                                       |
-| Payment                   | Pay success/failure and refund endpoints on the API                         | Simulated                                                         |
-| Email provider            | `EmailProvider` port; simulated adapter logs the full email                 | Simulated (`EMAIL_FAIL_TIMES` forces failures)                    |
-| Identity                  | Who the customer is                                                         | Simulated: `X-Customer-Email`                                     |
-| Migrations                | Versioned SQL in `apps/api/migrations`, applied by `npm run db:setup`       | Implemented                                                       |
-| CDN / LB                  | Static hosting and HTTPS entry                                              | To introduce                                                      |
-| Container platform        | Run and scale N API and job-process instances                               | To introduce (local processes today)                              |
-| Secret manager            | DB URLs, PSP/ESP credentials                                                | To introduce                                                      |
-| Backup / PITR             | Managed PostgreSQL backups                                                  | To introduce                                                      |
-| Metrics / alerts          | Beyond structured logs and `/health`                                        | To introduce (`/health`, `X-Request-Id` and JSON logs exist)      |
+| Component                 | Responsibility                                                                 | Status                                                               |
+| ------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| React SPA                 | Catalogue, cart, checkout, order page, My orders                               | Implemented                                                          |
+| API process               | Pricing, create, pay/refund transitions; stateless between requests            | Implemented                                                          |
+| Job process (worker)      | Interval jobs: expire unpaid orders, dispatch confirmation emails              | Implemented (same codebase, separate process, no separate scheduler) |
+| PostgreSQL                | Orders, items, idempotency, coupons, stock, customers, products, outbox        | Implemented (Docker); managed service and backups to introduce       |
+| Outbox (PostgreSQL table) | Email intent written in the payment transaction; the queue itself              | Implemented                                                          |
+| Payment                   | Pay success/failure and refund endpoints on the API                            | Simulated                                                            |
+| Email provider            | `EmailProvider` port; simulated adapter logs the full email                    | Simulated (`EMAIL_FAIL_TIMES` forces failures)                       |
+| Identity                  | Who the customer is                                                            | Simulated: `X-Customer-Email`                                        |
+| Migrations                | Versioned SQL in `apps/api/migrations`, applied automatically by `npm run dev` | Implemented                                                          |
+| CDN / LB                  | Static hosting and HTTPS entry                                                 | To introduce                                                         |
+| Container platform        | Run and scale N API and job-process instances                                  | To introduce (local processes today)                                 |
+| Secret manager            | DB URLs, PSP/ESP credentials                                                   | To introduce                                                         |
+| Backup / PITR             | Managed PostgreSQL backups                                                     | To introduce                                                         |
+| Metrics / alerts          | Beyond structured logs and `/health`                                           | To introduce (`/health`, `X-Request-Id` and JSON logs exist)         |
 
 ## Code layout (`apps/api/src`)
 
-| Folder / file        | Holds                                                                    | Depends on               |
-| -------------------- | ------------------------------------------------------------------------ | ------------------------ |
-| `domain/`            | Pure rules: pricing, VAT, coupons, order states, email backoff. No I/O   | nothing                  |
-| `ports/`             | What the use cases need: `Database`, `EmailProvider`                     | domain types             |
-| `use-cases/`         | Create, pay, refund, expire, dispatch, list, quote                       | domain, ports, persistence |
-| `persistence/`       | SQL for PostgreSQL, one file per aggregate, plus the migration runner    | ports                    |
-| `adapters/`          | `pg` implementation of `Database`; simulated `EmailProvider`             | ports                    |
-| `http/`              | Fastify app and routes: validation and HTTP mapping                      | use cases                |
-| `server.ts`, `worker.ts`, `cli/db.ts` | Entry points that wire the adapters in                  | everything               |
+| Folder / file                         | Holds                                                                  | Depends on                 |
+| ------------------------------------- | ---------------------------------------------------------------------- | -------------------------- |
+| `domain/`                             | Pure rules: pricing, VAT, coupons, order states, email backoff. No I/O | nothing                    |
+| `ports/`                              | What the use cases need: `Database`, `EmailProvider`                   | domain types               |
+| `use-cases/`                          | Create, pay, refund, expire, dispatch, list, quote                     | domain, ports, persistence |
+| `persistence/`                        | SQL for PostgreSQL, one file per aggregate, plus the migration runner  | ports                      |
+| `adapters/`                           | `pg` implementation of `Database`; simulated `EmailProvider`           | ports                      |
+| `http/`                               | Fastify app and routes: validation and HTTP mapping                    | use cases                  |
+| `server.ts`, `worker.ts`, `cli/db.ts` | Entry points that wire the adapters in                                 | everything                 |
 
-The rules and use cases do not import the driver. Changing the database means rewriting `persistence/` and adding an adapter; the rules stay as they are.
+Business rules in `domain/` are pure and unit-tested without a database. The SQL is explicit PostgreSQL in `persistence/`; the `Database` wrapper only runs transactions and translates driver errors. `EmailProvider` is the one real port: the simulated sender is swapped for a real provider without touching the use cases.
 
 ## Main flows
 

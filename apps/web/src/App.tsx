@@ -25,7 +25,7 @@ export function App() {
     localStorage.setItem(CURRENCY_KEY, currency);
   }, [currency]);
 
-  // When identified, lock the selector to the customer's currency (A-02).
+  // When identified, lock the selector to the customer's currency.
   const displayCurrency = session.identity?.orderCurrency ?? currency;
 
   return (

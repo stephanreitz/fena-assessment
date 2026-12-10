@@ -23,7 +23,7 @@ function formatMinor(minor: number, currency: Currency): string {
   return currency === 'GBP' ? `£${amount}` : `€${amount}`;
 }
 
-/** Plain-text confirmation content from the order snapshot (A-14). */
+/** Plain-text confirmation content from the order snapshot. */
 export function buildConfirmationEmail(order: ConfirmationEmailOrder): {
   subject: string;
   bodyText: string;

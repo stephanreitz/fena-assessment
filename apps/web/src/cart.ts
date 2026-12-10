@@ -26,7 +26,7 @@ function writeCart(items: CartItem[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
 }
 
-/** Cart lives only in the browser (A-02). */
+/** Cart lives only in the browser. */
 export function useCart() {
   const [items, setItems] = useState<CartItem[]>(() =>
     typeof localStorage === 'undefined' ? [] : readCart(),

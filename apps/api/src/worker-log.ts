@@ -1,4 +1,4 @@
-/** Structured JSON lines for the worker process (D-22). Same shape idea as API Pino logs. */
+/** Structured JSON lines for the worker process. Same shape idea as API Pino logs. */
 export function workerLog(
   level: 'info' | 'error',
   msg: string,

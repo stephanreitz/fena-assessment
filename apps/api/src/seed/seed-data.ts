@@ -1,6 +1,6 @@
 import type { Database } from '../ports/database';
 
-// Fictional initial data (A-20) following the provided structures (§6.1, §6.2).
+// Fictional initial data following the provided structures (§6.1, §6.2).
 // It deliberately contains the edge cases the business rules and tests need.
 
 export const SEED_CUSTOMERS = [

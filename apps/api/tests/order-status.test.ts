@@ -3,10 +3,11 @@ import {
   applyExpire,
   applyPayFailure,
   applyPaySuccess,
+  applyRefund,
   type OrderState,
 } from '../src/domain/order-status';
 
-// A-10 / A-11 / A-12: pure status transitions for pay and expiry.
+// Pure status transitions for pay, expiry and refund.
 
 const openPending: OrderState = {
   orderStatus: 'open',
@@ -110,7 +111,7 @@ describe('applyExpire', () => {
   });
 });
 
-describe('pay after expiresAt (A-12 double protection)', () => {
+describe('pay after expiresAt (double protection)', () => {
   const now = new Date('2026-12-06T12:00:00.000Z');
   const past = new Date('2026-12-06T11:50:00.000Z');
 
@@ -126,5 +127,30 @@ describe('pay after expiresAt (A-12 double protection)', () => {
       ok: false,
       code: 'ORDER_EXPIRED',
     });
+  });
+});
+
+describe('applyRefund', () => {
+  it('moves a paid order to refunded and cancelled', () => {
+    expect(applyRefund({ orderStatus: 'completed', paymentStatus: 'paid' })).toEqual({
+      ok: true,
+      orderStatus: 'cancelled',
+      paymentStatus: 'refunded',
+    });
+  });
+
+  it('rejects an order that was already refunded', () => {
+    expect(applyRefund({ orderStatus: 'cancelled', paymentStatus: 'refunded' })).toEqual({
+      ok: false,
+      code: 'ORDER_ALREADY_REFUNDED',
+    });
+  });
+
+  it.each([
+    openPending,
+    openFailed,
+    { orderStatus: 'cancelled', paymentStatus: 'expired' } as const,
+  ])('rejects an unpaid order ($paymentStatus)', (state) => {
+    expect(applyRefund(state)).toEqual({ ok: false, code: 'ORDER_NOT_REFUNDABLE' });
   });
 });

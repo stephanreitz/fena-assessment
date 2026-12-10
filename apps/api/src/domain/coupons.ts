@@ -12,13 +12,13 @@ export type CouponForEligibility = {
 
 export type CouponEvaluation = { ok: true } | { ok: false; code: CouponRejectionCode };
 
-/** Typed codes are compared case-insensitively after trim (A-07). */
+/** Typed codes are compared case-insensitively after trim. */
 export function normalizeCouponCode(code: string): string {
   return code.trim().toUpperCase();
 }
 
 /**
- * Eligibility only (A-07). The caller loads the coupon for the customer
+ * Eligibility only. The caller loads the coupon for the customer
  * (or passes null when none matches the normalized code).
  */
 export function evaluateCoupon(input: {

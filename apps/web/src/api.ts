@@ -6,7 +6,7 @@ export type Product = {
   name: string;
   shortDescription: string;
   category: 'furniture' | 'electronics' | null;
-  // null: the product has no price in the requested currency (A-05).
+  // null: the product has no price in the requested currency.
   priceMinor: number | null;
   inStock: number;
   allowSellingWhenOutOfStock: boolean;

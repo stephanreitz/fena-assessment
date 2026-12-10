@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { fetchOrder, payOrder, refundOrder } from './api';
-import { formatMoney } from './format';
+import { OrderSummary } from './OrderSummary';
 
 function isPayable(status: string | undefined) {
   return status === 'pending' || status === 'failed';
@@ -19,9 +19,8 @@ export function OrderPage({ email }: { email: string | null }) {
     queryKey: ['order', email, id],
     queryFn: () => fetchOrder(email!, id!),
     enabled: !!email && !!id,
-    // Poll while still payable so expiry/payment show up without F5 (D-18).
-    refetchInterval: (query) =>
-      isPayable(query.state.data?.paymentStatus) ? 4000 : false,
+    // Poll while still payable so expiry/payment show up without F5.
+    refetchInterval: (query) => (isPayable(query.state.data?.paymentStatus) ? 4000 : false),
   });
 
   useEffect(() => {
@@ -75,42 +74,14 @@ export function OrderPage({ email }: { email: string | null }) {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Order</h1>
-      <p className="text-sm text-gray-600">ID: {data.id}</p>
+      <p className="text-sm text-muted">ID: {data.id}</p>
       <p>
-        Order: <strong>{data.orderStatus}</strong> · Payment:{' '}
-        <strong>{data.paymentStatus}</strong>
+        Order: <strong>{data.orderStatus}</strong> · Payment: <strong>{data.paymentStatus}</strong>
       </p>
       {isPayable(data.paymentStatus) ? (
         <p className="text-sm">Payment window: about {minutesLeft} minute(s) remaining.</p>
       ) : null}
-      <ul className="divide-y divide-gray-100 border-y border-gray-200 text-sm">
-        {data.items.map((line) => (
-          <li key={line.productId} className="flex justify-between py-2 text-primary">
-            <span>
-              {line.productName} × {line.quantity}
-            </span>
-            <span>{formatMoney(line.lineNetMinor, data.currency)}</span>
-          </li>
-        ))}
-      </ul>
-      <dl className="space-y-1 text-sm">
-        <div className="flex justify-between">
-          <dt>Subtotal</dt>
-          <dd>{formatMoney(data.subtotalMinor, data.currency)}</dd>
-        </div>
-        <div className="flex justify-between">
-          <dt>Discount</dt>
-          <dd>−{formatMoney(data.discountTotalMinor, data.currency)}</dd>
-        </div>
-        <div className="flex justify-between">
-          <dt>VAT / value-added tax ({data.vatRatePercent}%)</dt>
-          <dd>{formatMoney(data.vatTotalMinor, data.currency)}</dd>
-        </div>
-        <div className="flex justify-between font-semibold text-primary">
-          <dt>Total payable</dt>
-          <dd>{formatMoney(data.totalPayableMinor, data.currency)}</dd>
-        </div>
-      </dl>
+      <OrderSummary order={data} />
       {data.availableActions.includes('pay_success') ||
       data.availableActions.includes('pay_failure') ||
       data.availableActions.includes('request_refund') ? (
@@ -128,7 +99,7 @@ export function OrderPage({ email }: { email: string | null }) {
           {data.availableActions.includes('pay_failure') ? (
             <button
               type="button"
-              className="rounded border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
+              className="rounded border border-line-strong px-3 py-2 text-sm disabled:opacity-50"
               disabled={payMutation.isPending}
               onClick={() => payMutation.mutate('failure')}
             >
@@ -138,7 +109,7 @@ export function OrderPage({ email }: { email: string | null }) {
           {data.availableActions.includes('request_refund') ? (
             <button
               type="button"
-              className="rounded border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
+              className="rounded border border-line-strong px-3 py-2 text-sm disabled:opacity-50"
               disabled={refundMutation.isPending}
               onClick={() => refundMutation.mutate()}
             >
@@ -148,12 +119,12 @@ export function OrderPage({ email }: { email: string | null }) {
         </div>
       ) : null}
       {payMutation.isError ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {(payMutation.error as Error).message}
         </p>
       ) : null}
       {refundMutation.isError ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {(refundMutation.error as Error).message}
         </p>
       ) : null}

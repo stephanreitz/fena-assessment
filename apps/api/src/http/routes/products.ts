@@ -5,8 +5,8 @@ import { listProducts } from '../../persistence/catalogue';
 
 const currencySchema = z.enum(['GBP', 'EUR']);
 
-// Catalogue in the currency chosen by the visitor (indicative until the customer is known, A-02).
-// `priceMinor` is null when the product has no price in that currency (A-05): the UI shows it
+// Catalogue in the currency chosen by the visitor (indicative until the customer is known).
+// `priceMinor` is null when the product has no price in that currency: the UI shows it
 // disabled, and order creation will reject it on the server.
 export const productRoutes: FastifyPluginAsyncZod<{ db: Database }> = async (app, { db }) => {
   app.get(

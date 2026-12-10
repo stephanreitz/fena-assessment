@@ -72,7 +72,7 @@ export function findStockLevel(
 }
 
 /**
- * Conditional decrement (A-06): succeeds only when the product can be sold in that quantity.
+ * Conditional decrement: succeeds only when the product can be sold in that quantity.
  * Returns false when stock is short, so the caller can roll the transaction back.
  */
 export async function reserveStock(
@@ -116,7 +116,7 @@ export function findCouponForCustomer(
   );
 }
 
-/** Single use (A-07): marks the coupon only if nobody has used it yet. */
+/** Single use: marks the coupon only if nobody has used it yet. */
 export async function markCouponUsed(db: Queryable, couponId: string, now: Date): Promise<boolean> {
   const { rowCount } = await db.query(
     `UPDATE "DiscountCoupon" SET "usedAt" = $2 WHERE id = $1 AND "usedAt" IS NULL`,

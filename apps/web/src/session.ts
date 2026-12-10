@@ -1,74 +1,39 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CustomerIdentity } from './api';
 
-const EMAIL_KEY = 'fena.customerEmail';
-const IDENTITY_KEY = 'fena.customerIdentity';
+const SESSION_KEY = 'fena.session';
 
 type StoredIdentity = CustomerIdentity & { email: string };
 
-function readEmail(): string | null {
+function readSession(): StoredIdentity | null {
   try {
-    return localStorage.getItem(EMAIL_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function readIdentity(): StoredIdentity | null {
-  try {
-    const raw = localStorage.getItem(IDENTITY_KEY);
+    const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as StoredIdentity;
+    const parsed = JSON.parse(raw) as Partial<StoredIdentity>;
+    return typeof parsed.email === 'string' && parsed.orderCurrency && parsed.deliveryCountry
+      ? (parsed as StoredIdentity)
+      : null;
   } catch {
     return null;
   }
 }
 
-function clearStorage() {
-  try {
-    localStorage.removeItem(EMAIL_KEY);
-    localStorage.removeItem(IDENTITY_KEY);
-  } catch {
-    /* ignore quota / private mode */
-  }
-}
-
-/** Only keep a session when email and identity agree; otherwise wipe both. */
-function loadConsistentSession(): {
-  email: string | null;
-  identity: StoredIdentity | null;
-} {
-  if (typeof localStorage === 'undefined') return { email: null, identity: null };
-  const email = readEmail();
-  const identity = readIdentity();
-  if (email && identity && identity.email === email) return { email, identity };
-  clearStorage();
-  return { email: null, identity: null };
-}
-
-/** Email stand-in for the authenticated customer (A-01), kept in the browser. */
+/** Email stand-in for the authenticated customer, kept in the browser under one key. */
 export function useSession() {
-  const [session, setSession] = useState(loadConsistentSession);
-  const { email, identity } = session;
+  const [identity, setIdentity] = useState<StoredIdentity | null>(() =>
+    typeof localStorage === 'undefined' ? null : readSession(),
+  );
 
   useEffect(() => {
-    if (email) localStorage.setItem(EMAIL_KEY, email);
-    else localStorage.removeItem(EMAIL_KEY);
-  }, [email]);
-
-  useEffect(() => {
-    if (identity) localStorage.setItem(IDENTITY_KEY, JSON.stringify(identity));
-    else localStorage.removeItem(IDENTITY_KEY);
+    if (identity) localStorage.setItem(SESSION_KEY, JSON.stringify(identity));
+    else localStorage.removeItem(SESSION_KEY);
   }, [identity]);
 
-  const identify = useCallback((nextEmail: string, nextIdentity: CustomerIdentity) => {
-    const normalized = nextEmail.trim().toLowerCase();
-    setSession({ email: normalized, identity: { email: normalized, ...nextIdentity } });
+  const identify = useCallback((email: string, next: CustomerIdentity) => {
+    setIdentity({ ...next, email: email.trim().toLowerCase() });
   }, []);
 
-  const clear = useCallback(() => {
-    setSession({ email: null, identity: null });
-  }, []);
+  const clear = useCallback(() => setIdentity(null), []);
 
-  return { email, identity, identify, clear };
+  return { email: identity?.email ?? null, identity, identify, clear };
 }

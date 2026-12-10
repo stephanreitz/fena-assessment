@@ -51,7 +51,7 @@ describe('Catalogue', () => {
     expect(await screen.findByText('€579.00')).toBeTruthy();
   });
 
-  it('shows a product without a price in the currency as unavailable, with a notice (A-05)', async () => {
+  it('shows a product without a price in the currency as unavailable, with a notice', async () => {
     renderCatalogue({ ok: true, body: { products: [speaker] } });
     expect(await screen.findByText('Not available in EUR')).toBeTruthy();
     expect(screen.queryByText(/€/)).toBeNull();

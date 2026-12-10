@@ -9,7 +9,7 @@ export type ExpirePassResult = {
 };
 
 /**
- * Expire one unpaid order if still pending/failed and past expiresAt (D-10, A-12, A-13).
+ * Expire one unpaid order if still pending/failed and past expiresAt.
  * Side effects only when the conditional status update wins.
  */
 export async function expireOrderIfDue(
@@ -47,7 +47,7 @@ export async function expireOrderIfDue(
   });
 }
 
-/** Periodic scan: all unpaid orders with expiresAt <= now (D-10). */
+/** Periodic scan: all unpaid orders with expiresAt <= now. */
 export async function expireUnpaidOrders(
   db: Database,
   now: Date = new Date(),
