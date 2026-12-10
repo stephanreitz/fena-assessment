@@ -33,10 +33,10 @@ export function Layout({
               </Link>
             </nav>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-sm text-white">
+          <div className="flex flex-wrap items-center gap-6 text-sm text-white">
             {customerEmail ? (
               <p>
-                Signed in as {customerEmail}{' '}
+                Signed in as <strong className="text-base font-bold">{customerEmail}</strong>{' '}
                 <button type="button" className="underline" onClick={onSignOut}>
                   Not you?
                 </button>
@@ -45,7 +45,7 @@ export function Layout({
             <label className="flex items-center gap-2">
               Currency
               <select
-                className="rounded border border-white/40 bg-white px-2 py-1.5 text-[#2e3440] disabled:bg-white/70"
+                className="rounded border border-white/40 bg-white px-2 py-1.5 text-[#2e3440] disabled:cursor-not-allowed disabled:bg-white/70"
                 value={currency}
                 disabled={currencyLocked}
                 onChange={(event) => onCurrencyChange(event.target.value as Currency)}

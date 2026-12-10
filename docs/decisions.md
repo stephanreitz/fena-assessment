@@ -28,7 +28,7 @@ required reading.
 - Country, currency and VAT come from the customer record (GB 20% / IE 23%).
 - Browse may use a temporary currency; after identify, lock to account currency.
 - Missing catalogue price in that currency ⇒ cannot buy; order stores a snapshot.
-- Coupons: typed code; owned by customer; not expired; single-use (`usedAt`); category match when set; refund does not clear `usedAt`.
+- Coupons: typed code; modelled as a separate `DiscountCoupon` table with `customerId` FK (rather than a column on `Customer`) to enforce `UNIQUE(customerId, code)` and atomic single-use via conditional `usedAt` update; not expired; category match when set; refund does not clear `usedAt`.
 - Stock reserved on create; released on expiry or full refund; no cart-level hold.
 - Payment window: 10 minutes from **order creation**; fail is retryable until expiry.
 - Pay/refund simulated on the API; refund once, full only; confirmation email via outbox (retries never undo payment).
