@@ -39,7 +39,6 @@ export type CustomerIdentity = {
 export type OrderLine = {
   productId: string;
   productName: string;
-  category: 'furniture' | 'electronics' | null;
   unitPriceMinor: number;
   quantity: number;
   lineNetMinor: number;

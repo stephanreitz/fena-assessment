@@ -28,12 +28,12 @@ flowchart LR
 
   Browser["Browser<br/>React SPA<br/>catalogue, cart, checkout, orders"]
 
-  subgraph local ["apps/api: one codebase, two processes"]
+  subgraph local ["apps/backend: one codebase, two processes"]
     API["API process<br/>Fastify routes, pricing,<br/>create / pay / refund"]
     Worker["Job process (worker)<br/>interval: expire unpaid orders<br/>interval: dispatch outbox emails"]
   end
 
-  DB[("PostgreSQL 17 (Docker)<br/>orders, items, idempotency,<br/>coupons, stock, outbox")]
+  DB[("PostgreSQL 17 (Docker)<br/>orders, items, coupons,<br/>stock, outbox")]
   Mail["Email provider (port)<br/>simulated adapter: logs the full email"]
 
   Browser -->|"HTTP /api (Vite proxy)"| API
@@ -65,7 +65,7 @@ flowchart LR
   CDN["CDN / static hosting"]
   LB["Load balancer"]
   API["API instances (N, stateless)<br/>pricing, create, pay/refund"]
-  Worker["Job process instances (N)<br/>expiry + outbox dispatch<br/>row locks keep them safe"]
+  Worker["Job process instances (N)<br/>expiry + outbox dispatch<br/>row locks keep them safe<br/>or a scheduled function (cron)"]
   DB[("Managed PostgreSQL<br/>orders, outbox, customers, products")]
   Backup["Automated backups / PITR"]
   PSP["Payment provider<br/>hosted checkout, signed webhooks"]
@@ -95,44 +95,54 @@ flowchart LR
   class CDN,LB,PSP,ESP,Auth,Secrets,Obs,Backup,LTodo todo
 ```
 
-There is no managed queue, dead-letter queue or separate scheduler in either view. PostgreSQL is the queue (the outbox table), and one job process runs the interval jobs. Scaling out means more copies of the same process, which is safe because claims use `FOR UPDATE SKIP LOCKED` and state changes are conditional updates.
+There is no managed queue, dead-letter queue or separate scheduler in either view. PostgreSQL is the queue (the outbox table), and one job process runs the interval jobs. Scaling out means more copies of the same process, which is safe because claims use `FOR UPDATE SKIP LOCKED` and state changes are conditional updates. For the same reason the job process could also run as a scheduled function (for example a serverless function triggered by cron): each pass is short and safe to repeat.
 
 ## Components
 
-| Component                 | Responsibility                                                                 | Status                                                               |
-| ------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| React SPA                 | Catalogue, cart, checkout, order page, My orders                               | Implemented                                                          |
-| API process               | Pricing, create, pay/refund transitions; stateless between requests            | Implemented                                                          |
-| Job process (worker)      | Interval jobs: expire unpaid orders, dispatch confirmation emails              | Implemented (same codebase, separate process, no separate scheduler) |
-| PostgreSQL                | Orders, items, idempotency, coupons, stock, customers, products, outbox        | Implemented (Docker); managed service and backups to introduce       |
-| Outbox (PostgreSQL table) | Email intent written in the payment transaction; the queue itself              | Implemented                                                          |
-| Payment                   | Pay success/failure and refund endpoints on the API                            | Simulated                                                            |
-| Email provider            | `EmailProvider` port; simulated adapter logs the full email                    | Simulated (`EMAIL_FAIL_TIMES` forces failures)                       |
-| Identity                  | Who the customer is                                                            | Simulated: `X-Customer-Email`                                        |
-| Migrations                | Versioned SQL in `apps/api/migrations`, applied automatically by `npm run dev` | Implemented                                                          |
-| CDN / LB                  | Static hosting and HTTPS entry                                                 | To introduce                                                         |
-| Container platform        | Run and scale N API and job-process instances                                  | To introduce (local processes today)                                 |
-| Secret manager            | DB URLs, PSP/ESP credentials                                                   | To introduce                                                         |
-| Backup / PITR             | Managed PostgreSQL backups                                                     | To introduce                                                         |
-| Metrics / alerts          | Beyond structured logs and `/health`                                           | To introduce (`/health`, `X-Request-Id` and JSON logs exist)         |
+| Component                 | Responsibility                                                                     | Status                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| React SPA                 | Catalogue, cart, checkout, order page, My orders                                   | Implemented                                                          |
+| API process               | Pricing, create, pay/refund transitions; stateless between requests                | Implemented                                                          |
+| Job process (worker)      | Interval jobs: expire unpaid orders, dispatch confirmation emails                  | Implemented (same codebase, separate process, no separate scheduler) |
+| PostgreSQL                | Orders, items, coupons, stock, customers, products, outbox                         | Implemented (Docker); managed service and backups to introduce       |
+| Outbox (PostgreSQL table) | Email intent written in the payment transaction; the queue itself                  | Implemented                                                          |
+| Payment                   | Pay success/failure and refund endpoints on the API                                | Simulated                                                            |
+| Email provider            | `EmailProvider` port; simulated adapter logs the full email                        | Simulated (`EMAIL_FAIL_TIMES` forces failures)                       |
+| Identity                  | Who the customer is                                                                | Simulated: `X-Customer-Email`                                        |
+| Migrations                | Versioned SQL in `apps/backend/migrations`, applied automatically by `npm run dev` | Implemented                                                          |
+| CDN / LB                  | Static hosting and HTTPS entry                                                     | To introduce                                                         |
+| Container platform        | Run and scale N API and job-process instances                                      | To introduce (local processes today)                                 |
+| Secret manager            | DB URLs, PSP/ESP credentials                                                       | To introduce                                                         |
+| Backup / PITR             | Managed PostgreSQL backups                                                         | To introduce                                                         |
+| Metrics / alerts          | Beyond structured logs and `/health`                                               | To introduce (`/health`, `X-Request-Id` and JSON logs exist)         |
 
-## Code layout (`apps/api/src`)
+## Code layout (`apps/backend`)
 
-| Folder / file                         | Holds                                                                  | Depends on                 |
-| ------------------------------------- | ---------------------------------------------------------------------- | -------------------------- |
-| `domain/`                             | Pure rules: pricing, VAT, coupons, order states, email backoff. No I/O | nothing                    |
-| `ports/`                              | What the use cases need: `Database`, `EmailProvider`                   | domain types               |
-| `use-cases/`                          | Create, pay, refund, expire, dispatch, list, quote                     | domain, ports, persistence |
-| `persistence/`                        | SQL for PostgreSQL, one file per aggregate, plus the migration runner  | ports                      |
-| `adapters/`                           | `pg` implementation of `Database`; simulated `EmailProvider`           | ports                      |
-| `http/`                               | Fastify app and routes: validation and HTTP mapping                    | use cases                  |
-| `server.ts`, `worker.ts`, `cli/db.ts` | Entry points that wire the adapters in                                 | everything                 |
+One backend package: a shared core with the business rules, and three entry points on top of it.
+Entry points depend on the core; the core never depends on them.
 
-Business rules in `domain/` are pure and unit-tested without a database. The SQL is explicit PostgreSQL in `persistence/`; the `Database` wrapper only runs transactions and translates driver errors. `EmailProvider` is the one real port: the simulated sender is swapped for a real provider without touching the use cases.
+| Folder                  | Holds                                                                  | Depends on                 |
+| ----------------------- | ---------------------------------------------------------------------- | -------------------------- |
+| `src/core/domain/`      | Pure rules: pricing, VAT, coupons, order states, email backoff. No I/O | nothing                    |
+| `src/core/ports/`       | What the use cases need: `Database`, `EmailProvider`                   | domain types               |
+| `src/core/use-cases/`   | Create, pay, refund, expire, dispatch, list, quote, read               | domain, ports, persistence |
+| `src/core/persistence/` | SQL for PostgreSQL, one file per aggregate, plus the migration runner  | ports                      |
+| `src/core/adapters/`    | `pg` implementation of `Database`; simulated `EmailProvider`           | ports                      |
+| `src/api/`              | HTTP API process: Fastify app and routes (validation, HTTP mapping)    | use cases                  |
+| `src/worker/`           | Job process: expiry and email dispatch on intervals                    | use cases                  |
+| `src/cli/`              | Database commands (`db:setup`, `db:reset`)                             | persistence, seed          |
+| `migrations/`, `seed/`  | Versioned SQL schema; demo data for local runs and tests               | —                          |
+
+Business rules in `domain/` are pure and unit-tested without a database. The moving parts sit behind boundaries, so they can be replaced without touching the rules or the use cases:
+
+- **Email:** the `EmailProvider` port. Today a simulated sender; a real provider is a new adapter.
+- **Data:** the use cases call the typed functions in `persistence/`, never SQL directly. Today they are explicit PostgreSQL; moving to an ORM or a query builder means rewriting that folder only. The `Database` port wraps the driver (queries, transactions, error translation).
+
+Tests deliberately use a real PostgreSQL instead of a fake database: the races and conditional updates they check only exist in the real engine.
 
 ## Main flows
 
-1. **Create**: one DB transaction. Validate, reserve stock (conditional `UPDATE`), consume the coupon, insert order, items and idempotency record. Any failure rolls all of it back.
+1. **Create**: one DB transaction. Validate, reserve stock (conditional `UPDATE`), consume the coupon, insert the order (with its unique idempotency key) and its items. Any failure rolls all of it back.
 2. **Pay success**: one transaction. Mark paid (only from `open` with `pending`/`failed`), increment the completed count, insert the outbox row.
 3. **Email**: the worker claims due outbox rows with `FOR UPDATE SKIP LOCKED`, sends them through the port, and marks them sent or schedules a retry with backoff. Payment never changes.
 4. **Expiry**: the worker scans unpaid orders past `expiresAt`. Each order expires in its own transaction, and only if the conditional update wins. Stock and coupon are released once.

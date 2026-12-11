@@ -9,9 +9,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "predev": "npm run db:setup -w apps/api",
-    "dev": "concurrently -k -n web,api,worker -c cyan,green,yellow \"npm run dev -w apps/web\" \"npm run dev -w apps/api\" \"npm run dev:worker -w apps/api\"",
-    "db:reset": "npm run db:reset -w apps/api",
+    "predev": "npm run db:setup -w apps/backend",
+    "dev": "concurrently -k -n web,api,worker -c cyan,green,yellow \"npm run dev -w apps/web\" \"npm run dev -w apps/backend\" \"npm run dev:worker -w apps/backend\"",
+    "db:reset": "npm run db:reset -w apps/backend",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
